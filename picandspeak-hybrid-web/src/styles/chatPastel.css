@@ -1,0 +1,145 @@
+/* Shared pastel chat theme — soft blobs, kawaii bubbles */
+
+:root {
+  --chat-purple: #8b78d1;
+  --chat-purple-deep: #7a68c4;
+  --chat-lavender: #b197fc;
+  --chat-lavender-soft: #c4b5fd;
+  --chat-text: #5b4a8a;
+  --chat-text-muted: #a89bc4;
+  --chat-pink: #ffd1e8;
+  --chat-mint: #d4f1f4;
+  --chat-yellow: #fff4d2;
+  --chat-cream: #fefcff;
+  --chat-font: 'Nunito', 'Quicksand', system-ui, -apple-system, sans-serif;
+}
+
+.chat-pastel-surface {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--chat-cream);
+  background-image:
+    radial-gradient(ellipse 55% 42% at -5% 18%, rgba(255, 209, 232, 0.85) 0%, transparent 68%),
+    radial-gradient(ellipse 48% 38% at 105% 8%, rgba(212, 241, 244, 0.9) 0%, transparent 65%),
+    radial-gradient(ellipse 42% 36% at 98% 78%, rgba(255, 244, 210, 0.75) 0%, transparent 62%),
+    radial-gradient(ellipse 38% 32% at 0% 88%, rgba(197, 181, 253, 0.55) 0%, transparent 60%),
+    radial-gradient(ellipse 30% 24% at 72% 42%, rgba(255, 209, 232, 0.35) 0%, transparent 70%),
+    linear-gradient(165deg, #faf8ff 0%, #fff8fb 45%, #f5fbff 100%);
+}
+
+.chat-pastel-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath fill='none' stroke='%23c4b5fd' stroke-width='1.4' d='M60 38c-6-10-20-10-20 2 0 14 20 26 20 26s20-12 20-26c0-12-14-12-20-2z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23f5c84c' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M40 22v8M40 50v8M22 40h8M50 40h8M28 28l5 5M47 47l5 5M52 28l-5 5M33 47l-5 5'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: 12% 28%, 88% 18%, 70% 72%, 18% 78%;
+  background-size: 28px 28px, 22px 22px;
+  background-repeat: no-repeat;
+}
+
+.chat-pastel-surface > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Soft organic user bubble */
+.chat-user-bubble {
+  background: linear-gradient(145deg, #b197fc 0%, #9b82ef 55%, #8b78d1 100%);
+  color: #fff;
+  border-radius: 1.65rem 1.65rem 0.55rem 1.65rem;
+  padding: 0.9rem 1.2rem;
+  box-shadow:
+    0 10px 22px -8px rgba(139, 120, 209, 0.45),
+    0 2px 6px rgba(139, 120, 209, 0.18);
+  border: none;
+  font-family: var(--chat-font);
+}
+
+.chat-user-bubble:hover {
+  box-shadow:
+    0 14px 28px -8px rgba(139, 120, 209, 0.5),
+    0 4px 10px rgba(139, 120, 209, 0.2);
+}
+
+/* Soft white AI bubble */
+.chat-ai-bubble {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(255, 182, 214, 0.55);
+  border-radius: 1.4rem;
+  padding: 0.9rem 1.15rem;
+  box-shadow:
+    0 8px 24px -10px rgba(139, 120, 209, 0.28),
+    0 0 0 3px rgba(255, 209, 232, 0.25);
+  backdrop-filter: blur(10px);
+  font-family: var(--chat-font);
+}
+
+.chat-ai-bubble:hover {
+  box-shadow:
+    0 12px 28px -10px rgba(139, 120, 209, 0.32),
+    0 0 0 3px rgba(255, 209, 232, 0.35);
+}
+
+.chat-ai-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.55rem;
+  max-width: 100%;
+}
+
+.chat-ai-avatar {
+  width: 2.15rem;
+  height: 2.15rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #8b78d1 0%, #b197fc 55%, #f9a8d4 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 4px 10px rgba(139, 120, 209, 0.3),
+    0 0 0 2.5px rgba(255, 255, 255, 0.9);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-family: var(--chat-font);
+}
+
+.chat-meta-time {
+  font-size: 0.7rem;
+  color: var(--chat-text-muted);
+  font-family: var(--chat-font);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chat-user-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  padding: 0 0.4rem;
+}
+
+.chat-ai-meta {
+  align-self: flex-end;
+  margin-bottom: 0.35rem;
+  flex-shrink: 0;
+}
+
+.chat-read-checks {
+  display: inline-flex;
+  color: var(--chat-purple);
+  line-height: 0;
+}
+
+.chat-read-checks svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}

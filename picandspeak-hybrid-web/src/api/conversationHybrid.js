@@ -1,0 +1,154 @@
+import { getLang } from '../utils/language';
+import { hybridGenerate } from '../services/hybridGenerate';
+import { buildClientPrompt, extractLastContext } from '../ai/buildPrompt';
+import { DEFAULT_PROMPT_LEVEL } from '../constants/promptLevels';
+import { saveExchangeNowOrQueue } from './saveQueue';
+import {
+  registerTempConversation,
+  resolveTempConversation,
+  toServerConversationId,
+} from './conversationIdBridge';
+
+function toStoredAiResponse(aiResponse) {
+  try {
+    return JSON.stringify(aiResponse);
+  } catch {
+    return aiResponse?.response || '';
+  }
+}
+
+function buildLocalExchange({ userMessage, aiResponse, hadImage }) {
+  return {
+    exchange_id: `local-${Date.now()}`,
+    user_message: userMessage || 'Describe this picture',
+    ai_response: toStoredAiResponse(aiResponse),
+    had_image: Boolean(hadImage),
+    created_at: new Date().toISOString(),
+  };
+}
+
+function realConversationIdFromSave(saved) {
+  if (!saved) return null;
+  return saved.conversation_id || saved.conversationId || null;
+}
+
+/**
+ * Generate first, return UI payload immediately, save in background (or queue offline).
+ */
+export const createConversationHybrid = async ({
+  file,
+  prompt,
+  level,
+  explanationLang,
+}) => {
+  const hadImage = Boolean(file);
+  const userMessage = prompt || 'Describe this picture';
+
+  const finalPrompt = buildClientPrompt({
+    level: level || DEFAULT_PROMPT_LEVEL,
+    userPrompt: prompt,
+    explanationLang: explanationLang || getLang(),
+    hasImage: hadImage,
+  });
+
+  const { aiResponse, inferenceSource } = await hybridGenerate({
+    finalPrompt,
+    imageFile: file || null,
+  });
+
+  const localExchange = buildLocalExchange({
+    userMessage,
+    aiResponse,
+    hadImage,
+  });
+  const tempConversationId = `local-${
+    globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+  }`;
+
+  registerTempConversation(tempConversationId);
+
+  const savePromise = saveExchangeNowOrQueue({
+    kind: 'create',
+    payload: {
+      userMessage,
+      aiResponse,
+      hadImage,
+      inferenceSource,
+      tempConversationId,
+    },
+  }).then((saved) => {
+    const realId = realConversationIdFromSave(saved);
+    if (realId) {
+      resolveTempConversation(tempConversationId, realId);
+    }
+    return saved;
+  });
+
+  return {
+    conversation_id: tempConversationId,
+    title: aiResponse.title || 'New conversation',
+    last_exchange: [localExchange],
+    history: [localExchange],
+    inference_source: inferenceSource,
+    pending_save: true,
+    savePromise,
+  };
+};
+
+/**
+ * Generate exchange, return UI payload immediately, save in background (or queue offline).
+ */
+export const addExchangeHybrid = async ({
+  conversationId,
+  file,
+  prompt,
+  level,
+  explanationLang,
+  history,
+}) => {
+  const hadImage = Boolean(file);
+  const userMessage =
+    prompt || (hadImage ? 'Sending image...' : 'Describe this picture');
+
+  const lastContext = hadImage ? '' : extractLastContext(history);
+  const finalPrompt = buildClientPrompt({
+    level: level || DEFAULT_PROMPT_LEVEL,
+    userPrompt: prompt,
+    explanationLang: explanationLang || getLang(),
+    lastContext,
+    hasImage: hadImage,
+  });
+
+  const { aiResponse, inferenceSource } = await hybridGenerate({
+    finalPrompt,
+    imageFile: file || null,
+  });
+
+  const localExchange = buildLocalExchange({
+    userMessage,
+    aiResponse,
+    hadImage,
+  });
+
+  const savePromise = (async () => {
+    const serverConversationId = await toServerConversationId(conversationId);
+    return saveExchangeNowOrQueue({
+      kind: 'exchange',
+      conversationId: serverConversationId,
+      payload: {
+        userMessage: prompt,
+        aiResponse,
+        hadImage,
+        inferenceSource,
+      },
+    });
+  })();
+
+  return {
+    conversation_id: conversationId,
+    last_exchange: [localExchange],
+    inference_source: inferenceSource,
+    pending_save: true,
+    savePromise,
+  };
+};
