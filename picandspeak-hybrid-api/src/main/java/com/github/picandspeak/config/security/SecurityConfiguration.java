@@ -75,9 +75,7 @@ public class SecurityConfiguration {
          configuration.setAllowedOriginPatterns(List.of(
                 "http://localhost:*",
                 "http://127.0.0.1:*",
-                // "https://*.vercel.app",
-                // "https://*.*.vercel.app",
-                "https://picandspeak.vercel.app",
+                "https://picandspeak-hybrid.vercel.app/",
                 "capacitor://localhost",
                 "ionic://localhost",
                 "https://localhost"
