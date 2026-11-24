@@ -7,7 +7,13 @@ import { getAiResponseDisplayPlan } from '../utils/aiResponseDisplay';
 import { renderFormattedAiText } from '../utils/aiTextFormatting';
 import { getSpeechVoiceOptions, pickPreferredSpeechVoice, sortSpeechVoices } from '../utils/speechVoices';
 import { getSpeechVoices, isSpeechSupported, speakText, stopSpeech } from '../utils/speechTts';
-import { DEFAULT_PROMPT_LEVEL, PROMPT_LEVELS } from '../constants/promptLevels';
+import {
+  AGE_OPTIONS,
+  COMPLEXITY_OPTIONS,
+  DEFAULT_PROMPT_AGE,
+  DEFAULT_PROMPT_COMPLEXITY,
+  buildPromptLevelKey,
+} from '../constants/promptLevels';
 import { MAX_PROMPT_LENGTH } from '../constants/inputLimits';
 import { useImageAttachment } from '../hooks/useImageAttachment';
 import ConversationComposer from '../components/ConversationComposer';
@@ -17,6 +23,7 @@ import FeedbackModal from '../components/FeedbackModal';
 import LanguagePicker from '../components/LanguagePicker';
 import { getEmptyStateCopy, getFeedbackCopy, getLang, getPromptPlaceholder, setLang as persistLang } from '../utils/language';
 import { resolveError, tError } from '../utils/errorMessages';
+import { buildChatUserMessage } from '../utils/chatUserMessage';
 import './ConversationListPage.css';
 
 function formatMessageTime(value) {
@@ -38,7 +45,12 @@ function ConversationListPage() {
   const [conversation, setConversation] = useState(null);
   const [conversationLoading, setConversationLoading] = useState(false);
   const [userInput, setUserInput] = useState('');
-  const [selectedLevel, setSelectedLevel] = useState(DEFAULT_PROMPT_LEVEL);
+  const [selectedAge, setSelectedAge] = useState(String(DEFAULT_PROMPT_AGE));
+  const [selectedComplexity, setSelectedComplexity] = useState(DEFAULT_PROMPT_COMPLEXITY);
+  const selectedLevel = useMemo(
+    () => buildPromptLevelKey(selectedAge, selectedComplexity),
+    [selectedAge, selectedComplexity]
+  );
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [speakingSentenceKey, setSpeakingSentenceKey] = useState(null);
   const [expandedStructuredKoKey, setExpandedStructuredKoKey] = useState(null);
@@ -322,16 +334,16 @@ function ConversationListPage() {
     // 이미지나 메시지가 없어도 default 메시지로 전송 가능
     const prompt = userInput.trim() || null;
     const level = selectedLevel || null;
-    const currentImagePreview = imagePreview;
-    const currentUserMessage = userInput.trim() || (selectedImage ? 'Sending image...' : 'Sending default message...');
+    const hasImage = Boolean(selectedImage || compressedImageFile);
+    const currentUserMessage = buildChatUserMessage({ prompt, hasImage });
 
-    // Optimistic update: 즉시 UI에 사용자 메시지 추가
+    // Optimistic update: 즉시 UI에 사용자 메시지 추가 (채팅에는 사진 미표시)
     const tempExchange = {
       exchange_id: `temp-${Date.now()}`,
       user_message: currentUserMessage,
       ai_response: null,
       created_at: new Date().toISOString(),
-      image_preview: currentImagePreview,
+      had_image: hasImage,
     };
 
     setConversation(prev => ({
@@ -365,7 +377,8 @@ function ConversationListPage() {
             ex.exchange_id === tempExchange.exchange_id
               ? {
                   ...latest,
-                  image_preview: currentImagePreview || latest.image_preview,
+                  user_message: latest.user_message || currentUserMessage,
+                  image_preview: undefined,
                 }
               : ex
           ),
@@ -399,7 +412,7 @@ function ConversationListPage() {
       setUploading(false);
       setTimeout(() => scrollToBottom(), 100);
     }
-  }, [selectedConversationId, userInput, selectedLevel, imagePreview, compressedImageFile, scrollToBottom, loadConversation, selectedImage, clearImageAttachment, lang, conversation]);
+  }, [selectedConversationId, userInput, selectedLevel, compressedImageFile, scrollToBottom, loadConversation, selectedImage, clearImageAttachment, lang, conversation]);
 
   const handleRemoveImage = useCallback(() => {
     clearImageAttachment();
@@ -601,16 +614,29 @@ function ConversationListPage() {
   const newConversationFooter = (
     <div className="level-selector-row">
       <div className="level-selector-wrapper">
-        <label htmlFor="level-select-new" className="level-selector-label">Level:</label>
+        <label htmlFor="age-select-new" className="level-selector-label">Age:</label>
         <CustomDropdown
-          id="level-select-new"
-          value={selectedLevel}
-          onChange={setSelectedLevel}
-          options={[...PROMPT_LEVELS]}
+          id="age-select-new"
+          value={selectedAge}
+          onChange={setSelectedAge}
+          options={[...AGE_OPTIONS]}
           disabled={uploading}
           variant="level"
-          emptyLabel="None"
-          menuMinWidth="10.5rem"
+          emptyLabel="Age"
+          menuMinWidth="7.5rem"
+        />
+      </div>
+      <div className="level-selector-wrapper">
+        <label htmlFor="complexity-select-new" className="level-selector-label">Style:</label>
+        <CustomDropdown
+          id="complexity-select-new"
+          value={selectedComplexity}
+          onChange={setSelectedComplexity}
+          options={[...COMPLEXITY_OPTIONS]}
+          disabled={uploading}
+          variant="level"
+          emptyLabel="Style"
+          menuMinWidth="8rem"
         />
       </div>
       <div className="voice-selector-wrapper">
@@ -633,16 +659,29 @@ function ConversationListPage() {
   const conversationFooter = (
     <div className="level-selector-row">
       <div className="level-selector-wrapper">
-        <label htmlFor="level-select-chat" className="level-selector-label">Level:</label>
+        <label htmlFor="age-select-chat" className="level-selector-label">Age:</label>
         <CustomDropdown
-          id="level-select-chat"
-          value={selectedLevel}
-          onChange={setSelectedLevel}
-          options={[...PROMPT_LEVELS]}
+          id="age-select-chat"
+          value={selectedAge}
+          onChange={setSelectedAge}
+          options={[...AGE_OPTIONS]}
           disabled={uploading}
           variant="level"
-          emptyLabel="None"
-          menuMinWidth="15.5rem"
+          emptyLabel="Age"
+          menuMinWidth="7.5rem"
+        />
+      </div>
+      <div className="level-selector-wrapper">
+        <label htmlFor="complexity-select-chat" className="level-selector-label">Style:</label>
+        <CustomDropdown
+          id="complexity-select-chat"
+          value={selectedComplexity}
+          onChange={setSelectedComplexity}
+          options={[...COMPLEXITY_OPTIONS]}
+          disabled={uploading}
+          variant="level"
+          emptyLabel="Style"
+          menuMinWidth="8rem"
         />
       </div>
       <div className="voice-selector-wrapper">
@@ -1028,13 +1067,6 @@ function ConversationListPage() {
                           {exchange.user_message && (
                             <div className="user-message-container">
                               <div className="user-message-bubble">
-                                {exchange.image_preview && (
-                                  <img
-                                    src={exchange.image_preview}
-                                    alt="Sent image"
-                                    className="user-message-image"
-                                  />
-                                )}
                                 <p className="user-message-text">{exchange.user_message}</p>
                               </div>
                               {exchange.created_at && (

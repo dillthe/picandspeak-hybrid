@@ -2,6 +2,7 @@ import { getLang } from '../utils/language';
 import { hybridGenerate } from '../services/hybridGenerate';
 import { buildClientPrompt, extractLastContext } from '../ai/buildPrompt';
 import { DEFAULT_PROMPT_LEVEL } from '../constants/promptLevels';
+import { buildChatUserMessage } from '../utils/chatUserMessage';
 import { saveExchangeNowOrQueue } from './saveQueue';
 import {
   registerTempConversation,
@@ -42,7 +43,7 @@ export const createConversationHybrid = async ({
   explanationLang,
 }) => {
   const hadImage = Boolean(file);
-  const userMessage = prompt || 'Describe this picture';
+  const userMessage = buildChatUserMessage({ prompt, hasImage: hadImage });
 
   const finalPrompt = buildClientPrompt({
     level: level || DEFAULT_PROMPT_LEVEL,
@@ -107,8 +108,7 @@ export const addExchangeHybrid = async ({
   history,
 }) => {
   const hadImage = Boolean(file);
-  const userMessage =
-    prompt || (hadImage ? 'Sending image...' : 'Describe this picture');
+  const userMessage = buildChatUserMessage({ prompt, hasImage: hadImage });
 
   const lastContext = hadImage ? '' : extractLastContext(history);
   const finalPrompt = buildClientPrompt({
@@ -136,7 +136,7 @@ export const addExchangeHybrid = async ({
       kind: 'exchange',
       conversationId: serverConversationId,
       payload: {
-        userMessage: prompt,
+        userMessage,
         aiResponse,
         hadImage,
         inferenceSource,

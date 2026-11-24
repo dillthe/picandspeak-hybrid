@@ -4,8 +4,14 @@ import { extractJsonObjectString } from '../utils/aiResponseDisplay';
 const ROLE_LINE = 'Be a cheerful English teacher for kids.';
 
 const LEVEL_LINE = {
+  AGE_2_SIMPLE: 'Write 1 very short English sentence for a 2-year-old (tiny words only).',
+  AGE_2_COMPLEX: 'Write 1 short English sentence for a 2-year-old (still very easy).',
+  AGE_3_SIMPLE: 'Write 1 simple English sentence for a 3-year-old.',
+  AGE_3_COMPLEX: 'Write 1 slightly fuller English sentence for a 3-year-old.',
   AGE_4_SIMPLE: 'Write 1 very simple English sentence for a 4-year-old.',
   AGE_4_COMPLEX: 'Write 1 slightly richer English sentence for a 4-year-old.',
+  AGE_5_SIMPLE: 'Write 1 clear English sentence for a 5-year-old.',
+  AGE_5_COMPLEX: 'Write 1 richer English sentence for a 5-year-old (still kid-friendly).',
 };
 
 /** Keep short for on-device, but preserve old grounding behavior. */

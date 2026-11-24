@@ -1,17 +1,24 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getFullConversation, addExchangeToConversation } from '../api/conversationService';
 import { getAiResponseDisplayPlan } from '../utils/aiResponseDisplay';
 import { renderFormattedAiText } from '../utils/aiTextFormatting';
 import { getSpeechVoiceOptions, pickPreferredSpeechVoice } from '../utils/speechVoices';
 import { getSpeechVoices, isSpeechSupported } from '../utils/speechTts';
-import { DEFAULT_PROMPT_LEVEL, PROMPT_LEVELS } from '../constants/promptLevels';
+import {
+  AGE_OPTIONS,
+  COMPLEXITY_OPTIONS,
+  DEFAULT_PROMPT_AGE,
+  DEFAULT_PROMPT_COMPLEXITY,
+  buildPromptLevelKey,
+} from '../constants/promptLevels';
 import { MAX_PROMPT_LENGTH } from '../constants/inputLimits';
 import { useImageAttachment } from '../hooks/useImageAttachment';
 import ConversationComposer from '../components/ConversationComposer';
 import { AttachIcon, ReadChecksIcon, RemoveIcon, SendIcon } from '../components/icons';
 import { getLang, getPromptPlaceholder } from '../utils/language';
 import { resolveError } from '../utils/errorMessages';
+import { buildChatUserMessage } from '../utils/chatUserMessage';
 import './ConversationDetailPage.css';
 
 function formatMessageTime(value) {
@@ -29,7 +36,12 @@ function ConversationDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [userInput, setUserInput] = useState('');
-  const [selectedLevel, setSelectedLevel] = useState(DEFAULT_PROMPT_LEVEL);
+  const [selectedAge, setSelectedAge] = useState(String(DEFAULT_PROMPT_AGE));
+  const [selectedComplexity, setSelectedComplexity] = useState(DEFAULT_PROMPT_COMPLEXITY);
+  const selectedLevel = useMemo(
+    () => buildPromptLevelKey(selectedAge, selectedComplexity),
+    [selectedAge, selectedComplexity]
+  );
   const [availableVoices, setAvailableVoices] = useState([]);
   const [selectedVoiceURI, setSelectedVoiceURI] = useState('');
   const [expandedStructuredKoKey, setExpandedStructuredKoKey] = useState(null);
@@ -55,14 +67,15 @@ function ConversationDetailPage() {
     setExpandedStructuredKoKey((prev) => (prev === key ? null : key));
   }, []);
 
-  const mapLastExchangeToUi = useCallback((exchange, fallbackImagePreview = null) => {
+  const mapLastExchangeToUi = useCallback((exchange) => {
     if (!exchange) return null;
+    const hadImage = Boolean(exchange.had_image || exchange.hadImage);
     return {
       exchange_id: exchange.exchange_id ?? exchange.exchangeId ?? `temp-${Date.now()}`,
       user_message: exchange.user_message ?? exchange.userMessage ?? '',
       ai_response: exchange.ai_response ?? exchange.aiResponse ?? '',
       created_at: exchange.created_at ?? exchange.createdAt ?? new Date().toISOString(),
-      image_preview: fallbackImagePreview,
+      had_image: hadImage,
     };
   }, []);
 
@@ -164,15 +177,15 @@ function ConversationDetailPage() {
   const handleSendMessage = useCallback(async () => {
     const prompt = userInput.trim() || null;
     const level = selectedLevel || null;
-    const currentImagePreview = imagePreview;
-    const currentUserMessage = userInput.trim() || (selectedImage ? 'Sending image...' : 'Sending default message...');
+    const hasImage = Boolean(selectedImage || compressedImageFile);
+    const currentUserMessage = buildChatUserMessage({ prompt, hasImage });
 
     const tempExchange = {
       exchange_id: `temp-${Date.now()}`,
       user_message: currentUserMessage,
       ai_response: null,
       created_at: new Date().toISOString(),
-      image_preview: currentImagePreview,
+      had_image: hasImage,
     };
 
     setConversation(prev => ({
@@ -197,7 +210,10 @@ function ConversationDetailPage() {
 
       const latestExchange = addExchangeResult?.last_exchange?.[0];
       if (latestExchange) {
-        const mappedExchange = mapLastExchangeToUi(latestExchange, currentImagePreview);
+        const mappedExchange = {
+          ...mapLastExchangeToUi(latestExchange),
+          user_message: latestExchange.user_message || currentUserMessage,
+        };
         setConversation((prev) => {
           const previousHistory = prev?.history || [];
           return {
@@ -225,7 +241,7 @@ function ConversationDetailPage() {
       setUploading(false);
       setTimeout(() => scrollToBottom(), 100);
     }
-  }, [conversationId, userInput, selectedLevel, imagePreview, compressedImageFile, scrollToBottom, loadConversation, mapLastExchangeToUi, selectedImage, clearImageAttachment, conversation]);
+  }, [conversationId, userInput, selectedLevel, compressedImageFile, scrollToBottom, mapLastExchangeToUi, selectedImage, clearImageAttachment, conversation]);
 
   const handleRemoveImage = useCallback(() => {
     clearImageAttachment();
@@ -238,17 +254,33 @@ function ConversationDetailPage() {
   const detailFooter = (
     <div className="level-selector-row">
       <div className="level-selector-wrapper">
-        <label htmlFor="level-select-detail" className="level-selector-label">Level:</label>
+        <label htmlFor="age-select-detail" className="level-selector-label">Age:</label>
         <select
-          id="level-select-detail"
-          value={selectedLevel}
-          onChange={(e) => setSelectedLevel(e.target.value)}
+          id="age-select-detail"
+          value={selectedAge}
+          onChange={(e) => setSelectedAge(e.target.value)}
           className="level-selector"
           disabled={uploading}
         >
-          {PROMPT_LEVELS.map((level) => (
-            <option key={level.value} value={level.value}>
-              {level.label}
+          {AGE_OPTIONS.map((age) => (
+            <option key={age.value} value={age.value}>
+              {age.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="level-selector-wrapper">
+        <label htmlFor="complexity-select-detail" className="level-selector-label">Style:</label>
+        <select
+          id="complexity-select-detail"
+          value={selectedComplexity}
+          onChange={(e) => setSelectedComplexity(e.target.value)}
+          className="level-selector"
+          disabled={uploading}
+        >
+          {COMPLEXITY_OPTIONS.map((style) => (
+            <option key={style.value} value={style.value}>
+              {style.label}
             </option>
           ))}
         </select>
@@ -382,13 +414,6 @@ function ConversationDetailPage() {
                   <div className="user-message-wrapper">
                     <div className="user-message-content">
                       <div className="user-message-bubble">
-                        {exchange.image_preview && (
-                          <img
-                            src={exchange.image_preview}
-                            alt="Sent image"
-                            className="user-message-image"
-                          />
-                        )}
                         <p className="user-message-text">{exchange.user_message}</p>
                       </div>
                       {exchange.created_at && (
