@@ -20,12 +20,12 @@ const GROUNDING_RULE = 'Stay on the scene; weave the user ask into it.';
 function jsonRule(explanationLang) {
   const lang = (explanationLang || 'en').toLowerCase();
   if (lang === 'ko') {
-    return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English sentence","ko":"Korean explanation"}]}';
+    return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English one sentence","ko":"Korean explanation"}]}';
   }
   if (lang === 'es') {
-    return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English sentence","ko":"Spanish explanation"}]}';
+    return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English one sentence","ko":"Spanish explanation"}]}';
   }
-  return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English sentence"}]}';
+  return 'Reply JSON only: {"title":"max 5 words","lines":[{"en":"English one sentence"}]}';
 }
 
 /**
