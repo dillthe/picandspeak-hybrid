@@ -8,7 +8,7 @@ iOS is not set up in this repo. When you add it later: `npm i -D @capacitor/ios`
 
 | Item | Value |
 |------|--------|
-| App ID | `com.github.picandspeak` |
+| App ID | `com.github.picandspeak.hybrid` |
 | App name | `Picandspeak` |
 | Web assets | `dist` (`capacitor.config.json` → `webDir`) |
 | Packages | `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/camera`, `@capacitor-community/text-to-speech` |

@@ -19,6 +19,17 @@
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
+@media (max-width: 639px) {
+  .lang-picker-trigger {
+    padding: 0.3rem 0.45rem;
+    gap: 0.22rem;
+  }
+
+  .lang-picker-chevron {
+    display: none;
+  }
+}
+
 .lang-picker-trigger:hover,
 .lang-picker-trigger.open {
   border-color: rgba(192, 132, 252, 0.75);

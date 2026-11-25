@@ -1,4 +1,4 @@
-package com.github.picandspeak;
+package com.github.picandspeak.hybrid;
 
 import com.getcapacitor.BridgeActivity;
 

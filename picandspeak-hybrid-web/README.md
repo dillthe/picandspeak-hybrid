@@ -26,7 +26,7 @@ Create a `.env` in the project root with Firebase and API values (`.env` is giti
 
 | Variable | Description |
 |----------|-------------|
-| `VITE_API_URL` | API base URL used by the native app. Defaults to `https://picandspeak.onrender.com/api` if unset |
+| `VITE_API_URL` | API base URL used by the native app. Defaults to `https://picandspeak-hybrid.onrender.com/api` if unset |
 | `VITE_FIREBASE_API_KEY` (and related) | Firebase web app config (see `src/firebase/app.js`) |
 | `VITE_RECAPTCHA_SITE_KEY` | reCAPTCHA site key for App Check (optional) |
 | `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` | App Check debug token for local development (optional) |
@@ -57,7 +57,7 @@ npm run cap:sync      # build + cap sync
 npm run cap:android   # Android Studio
 ```
 
-`capacitor.config.json`: `appId` `com.github.picandspeak`, `webDir` `dist`.
+`capacitor.config.json`: `appId` `com.github.picandspeak.hybrid`, `webDir` `dist`.
 
 ## Project structure
 
