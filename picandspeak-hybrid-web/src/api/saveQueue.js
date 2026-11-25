@@ -1,5 +1,9 @@
 import api from './axios';
-import { isOnline } from '../services/hybridGenerate';
+import {
+  initConnectivity,
+  isOnline,
+  subscribeOnlineStatus,
+} from '../utils/connectivity';
 import { resolveTempConversation } from './conversationIdBridge';
 
 const QUEUE_KEY = 'picandspeak_save_queue_v1';
@@ -140,7 +144,8 @@ let onlineListenerAttached = false;
 export function attachSaveQueueOnlineListener(onFlushed) {
   if (onlineListenerAttached || typeof window === 'undefined') return;
   onlineListenerAttached = true;
-  window.addEventListener('online', () => {
+
+  const tryFlush = () => {
     void flushSaveQueue()
       .then((completed) => {
         if (completed.length > 0) {
@@ -148,11 +153,16 @@ export function attachSaveQueueOnlineListener(onFlushed) {
         }
       })
       .catch((err) => console.warn('flushSaveQueue error', err));
+  };
+
+  void initConnectivity().then(() => {
+    if (isOnline()) tryFlush();
   });
-  // Attempt flush on load if queue has items
-  void flushSaveQueue()
-    .then((completed) => {
-      if (completed.length > 0) onFlushed?.(completed);
-    })
-    .catch(() => {});
+
+  subscribeOnlineStatus((online) => {
+    if (online) tryFlush();
+  });
+
+  // Attempt flush on load if queue has items (web warm path)
+  tryFlush();
 }

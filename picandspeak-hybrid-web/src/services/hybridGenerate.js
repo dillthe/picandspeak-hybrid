@@ -3,6 +3,9 @@ import {
   onDeviceModel,
   kickDeviceModelInit,
 } from '../firebase/ai';
+import { isOnline } from '../utils/connectivity';
+
+export { isOnline };
 
 function stripMarkdownFences(text) {
   if (!text) return '';
@@ -54,12 +57,9 @@ function resolveInferenceSource(result, usedCloud) {
   return usedCloud ? 'IN_CLOUD' : 'ON_DEVICE';
 }
 
-export function isOnline() {
-  return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-}
-
 /**
  * Online → ALWAYS cloud. Offline/airplane → ALWAYS on-device (including first image turn).
+ * Uses shared connectivity (Capacitor Network on native, navigator.onLine on web).
  */
 export async function hybridGenerate({ finalPrompt, imageFile }) {
   const online = isOnline();

@@ -7,3 +7,6 @@ project(':capacitor-community-text-to-speech').projectDir = new File('../node_mo
 
 include ':capacitor-camera'
 project(':capacitor-camera').projectDir = new File('../node_modules/@capacitor/camera/android')
+
+include ':capacitor-network'
+project(':capacitor-network').projectDir = new File('../node_modules/@capacitor/network/android')

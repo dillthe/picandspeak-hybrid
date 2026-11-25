@@ -5,7 +5,7 @@ const raw = import.meta.env.VITE_API_URL;
 const directApiUrl =
   typeof raw === 'string' && raw.trim().length > 0
     ? raw.trim().replace(/\/+$/, '')
-    : 'https://picandspeak.onrender.com/api';
+    : 'https://picandspeak-hybrid.onrender.com/api';
 
 /**
  * Browser/PWA: same-origin /api so HttpOnly refresh cookies survive reload

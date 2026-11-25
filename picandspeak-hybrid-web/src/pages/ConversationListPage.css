@@ -1294,6 +1294,14 @@
   gap: 1rem;
 }
 
+.main-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
 /* Error Message Wrapper */
 .error-message-wrapper {
   padding: 1rem 1.5rem;

@@ -98,3 +98,34 @@ const FEEDBACK_COPY = {
 export function getFeedbackCopy(lang = getLang()) {
   return FEEDBACK_COPY[lang] || FEEDBACK_COPY.en;
 }
+
+const CONNECTIVITY_COPY = {
+  en: {
+    cloudLabel: 'Cloud',
+    onDeviceLabel: 'On device',
+    cloudAria: 'Connected. Answers use Cloud.',
+    onDeviceAria: 'No connection. Answers stay on this device.',
+    cloudHint: 'Connected — answers use Cloud',
+    onDeviceHint: 'No connection — answers stay on this device',
+  },
+  ko: {
+    cloudLabel: 'Cloud',
+    onDeviceLabel: 'On device',
+    cloudAria: '연결됨. 답변은 Cloud를 사용합니다.',
+    onDeviceAria: '연결 없음. 답변은 이 기기에서 생성됩니다.',
+    cloudHint: '연결됨 — 답변은 Cloud를 사용합니다',
+    onDeviceHint: '연결 없음 — 답변은 이 기기에서 생성됩니다',
+  },
+  es: {
+    cloudLabel: 'Cloud',
+    onDeviceLabel: 'On device',
+    cloudAria: 'Conectado. Las respuestas usan Cloud.',
+    onDeviceAria: 'Sin conexión. Las respuestas se quedan en este dispositivo.',
+    cloudHint: 'Conectado — las respuestas usan Cloud',
+    onDeviceHint: 'Sin conexión — las respuestas se quedan en este dispositivo',
+  },
+};
+
+export function getConnectivityCopy(lang = getLang()) {
+  return CONNECTIVITY_COPY[lang] || CONNECTIVITY_COPY.en;
+}

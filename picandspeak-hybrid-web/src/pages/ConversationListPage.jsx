@@ -20,6 +20,7 @@ import ConversationComposer from '../components/ConversationComposer';
 import { AttachIcon, ReadChecksIcon, RemoveIcon, SendIcon, SentenceVoiceIcon } from '../components/icons';
 import CustomDropdown from '../components/CustomDropdown';
 import FeedbackModal from '../components/FeedbackModal';
+import ConnectivityBadge from '../components/ConnectivityBadge';
 import LanguagePicker from '../components/LanguagePicker';
 import { getEmptyStateCopy, getFeedbackCopy, getLang, getPromptPlaceholder, setLang as persistLang } from '../utils/language';
 import { resolveError, tError } from '../utils/errorMessages';
@@ -962,7 +963,10 @@ function ConversationListPage() {
                 </svg>
               </button>
               <h1 className="main-header-title">Picandspeak</h1>
-              <LanguagePicker value={lang} onChange={handleLangChange} />
+              <div className="main-header-actions">
+                <ConnectivityBadge lang={lang} />
+                <LanguagePicker value={lang} onChange={handleLangChange} />
+              </div>
             </div>
           </div>
         </header>

@@ -6,6 +6,7 @@ import ConversationListPage from './pages/ConversationListPage';
 import ConversationDetailPage from './pages/ConversationDetailPage';
 import { hasSession } from './api/authService';
 import { attachSaveQueueOnlineListener } from './api/saveQueue';
+import { initConnectivity } from './utils/connectivity';
 
 function PrivateRoute({ children }) {
   const [allowed, setAllowed] = useState(undefined);
@@ -33,6 +34,7 @@ function PrivateRoute({ children }) {
 
 function App() {
   useEffect(() => {
+    void initConnectivity();
     attachSaveQueueOnlineListener((completed) => {
       if (import.meta.env.DEV) {
         console.log('Flushed save queue items:', completed.length);
