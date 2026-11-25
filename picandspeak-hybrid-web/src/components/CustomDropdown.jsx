@@ -10,6 +10,7 @@ function CustomDropdown({
   emptyLabel = '',
   variant = 'default',
   menuMinWidth = '100%',
+  menuAlign = 'start',
 }) {
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -65,7 +66,9 @@ function CustomDropdown({
       </button>
 
       <div
-        className={`custom-dropdown-menu ${open ? 'open' : ''}`}
+        className={`custom-dropdown-menu ${open ? 'open' : ''} ${
+          menuAlign === 'end' ? 'align-end' : ''
+        }`}
         role="listbox"
         aria-labelledby={id}
         style={{ width: `max(100%, ${menuMinWidth})` }}

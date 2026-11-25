@@ -638,6 +638,7 @@ function ConversationListPage() {
           variant="level"
           emptyLabel="Style"
           menuMinWidth="8rem"
+          menuAlign="end"
         />
       </div>
       <div className="voice-selector-wrapper">
@@ -683,6 +684,7 @@ function ConversationListPage() {
           variant="level"
           emptyLabel="Style"
           menuMinWidth="8rem"
+          menuAlign="end"
         />
       </div>
       <div className="voice-selector-wrapper">
