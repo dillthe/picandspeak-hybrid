@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
@@ -12,9 +13,16 @@ const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 
-if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN) {
-  self.FIREBASE_APPCHECK_DEBUG_TOKEN =
-    import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN;
+const debugToken = import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN;
+const useAppCheckDebug =
+  Boolean(debugToken) &&
+  (import.meta.env.DEV ||
+    import.meta.env.VITE_FIREBASE_APPCHECK_USE_DEBUG === 'true' ||
+    Capacitor.isNativePlatform());
+
+// Must be set before initializeAppCheck (dev / Capacitor / explicit flag).
+if (useAppCheckDebug) {
+  self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
 }
 
 if (import.meta.env.VITE_RECAPTCHA_SITE_KEY) {
