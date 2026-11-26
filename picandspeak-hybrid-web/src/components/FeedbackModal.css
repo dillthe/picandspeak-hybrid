@@ -5,7 +5,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding:
+    calc(1rem + var(--app-safe-top, 0px))
+    calc(1rem + var(--app-safe-right, 0px))
+    calc(1rem + var(--app-safe-bottom, 0px))
+    calc(1rem + var(--app-safe-left, 0px));
 }
 
 .feedback-modal-backdrop {

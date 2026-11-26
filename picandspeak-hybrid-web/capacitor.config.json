@@ -1,5 +1,11 @@
 ﻿{
   "appId": "com.github.picandspeak.hybrid",
   "appName": "Picandspeak",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "LIGHT"
+    }
+  }
 }

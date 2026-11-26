@@ -50,7 +50,7 @@ function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream-100 via-primary-50 to-accent-pink-soft px-4">
+    <div className="safe-screen min-h-screen flex items-center justify-center bg-gradient-to-br from-cream-100 via-primary-50 to-accent-pink-soft px-4">
       <div className="card w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Picandspeak</h1>

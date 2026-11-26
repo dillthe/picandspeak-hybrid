@@ -70,7 +70,7 @@
 
 /* Sidebar Header */
 .sidebar-header {
-  padding: 1.15rem 1.1rem 0.65rem;
+  padding: calc(1.15rem + var(--app-safe-top)) 1.1rem 0.65rem;
   border-bottom: none;
   display: grid;
   grid-template-columns: 2.5rem 1fr 2.5rem;
@@ -447,20 +447,21 @@
   flex-shrink: 0;
   box-shadow: 0 4px 18px -12px rgba(139, 120, 209, 0.35);
   overflow: visible;
+  padding-top: var(--app-safe-top);
 }
 
 .main-header-content {
   padding: 0.7rem 0.75rem;
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-left: max(0.75rem, var(--app-safe-left));
+  padding-right: max(0.75rem, var(--app-safe-right));
   min-width: 0;
 }
 
 @media (min-width: 640px) {
   .main-header-content {
     padding: 0.9rem 1.35rem;
-    padding-left: max(1.35rem, env(safe-area-inset-left));
-    padding-right: max(1.35rem, env(safe-area-inset-right));
+    padding-left: max(1.35rem, var(--app-safe-left));
+    padding-right: max(1.35rem, var(--app-safe-right));
   }
 }
 
@@ -1270,7 +1271,7 @@
 }
 
 .sidebar-footer {
-  padding: 0.85rem 1.1rem 1.25rem;
+  padding: 0.85rem 1.1rem calc(1.25rem + var(--app-safe-bottom));
   border-top: none;
   display: flex;
   flex-direction: column;

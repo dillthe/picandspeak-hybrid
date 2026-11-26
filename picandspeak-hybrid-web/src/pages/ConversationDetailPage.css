@@ -58,12 +58,15 @@
   border-bottom: 1px solid rgba(255, 182, 214, 0.28);
   flex-shrink: 0;
   box-shadow: 0 4px 18px -12px rgba(139, 120, 209, 0.35);
+  padding-top: var(--app-safe-top);
 }
 
 .detail-header-content {
   max-width: 56rem;
   margin: 0 auto;
   padding: 0.9rem 1.35rem;
+  padding-left: max(1.35rem, var(--app-safe-left));
+  padding-right: max(1.35rem, var(--app-safe-right));
 }
 
 .detail-header-row {
