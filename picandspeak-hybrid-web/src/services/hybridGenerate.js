@@ -1,9 +1,12 @@
 import {
   cloudVisionModel,
   onDeviceModel,
+  ensureDeviceModelReady,
   kickDeviceModelInit,
 } from '../firebase/ai';
 import { isOnline } from '../utils/connectivity';
+import { prepareImageForInference } from '../utils/imageCompression';
+import { makeClientError } from '../utils/errorMessages';
 
 export { isOnline };
 
@@ -16,17 +19,46 @@ function stripMarkdownFences(text) {
   return cleaned.trim();
 }
 
+/**
+ * On-device Nano often returns lines as plain strings instead of {en,ko} objects.
+ * Normalize so server SaveExchangeRequest / AiResponseDTO$Line can deserialize.
+ */
+export function normalizeAiResponse(parsed) {
+  if (!parsed || typeof parsed !== 'object') {
+    return { title: '', lines: [], response: undefined };
+  }
+
+  const rawLines = Array.isArray(parsed.lines) ? parsed.lines : [];
+  const lines = rawLines
+    .map((line) => {
+      if (typeof line === 'string') {
+        const en = line.trim();
+        return en ? { en } : null;
+      }
+      if (line && typeof line === 'object') {
+        const en = typeof line.en === 'string' ? line.en.trim() : '';
+        const ko = typeof line.ko === 'string' ? line.ko.trim() : '';
+        if (!en && !ko) return null;
+        return ko ? { en, ko } : { en };
+      }
+      return null;
+    })
+    .filter(Boolean);
+
+  const title = typeof parsed.title === 'string' ? parsed.title : '';
+  const response =
+    typeof parsed.response === 'string' ? parsed.response : undefined;
+
+  return { title, lines, response };
+}
+
 function parseAiJson(rawText) {
   const cleaned = stripMarkdownFences(rawText);
   const parsed = JSON.parse(cleaned);
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('AI response was not a JSON object');
   }
-  return {
-    title: parsed.title || '',
-    lines: Array.isArray(parsed.lines) ? parsed.lines : [],
-    response: parsed.response || undefined,
-  };
+  return normalizeAiResponse(parsed);
 }
 
 async function fileToInlineData(file) {
@@ -57,6 +89,38 @@ function resolveInferenceSource(result, usedCloud) {
   return usedCloud ? 'IN_CLOUD' : 'ON_DEVICE';
 }
 
+function mapOnDeviceFailure(err, hasImage) {
+  const message = String(err?.message || err || '');
+  const lower = message.toLowerCase();
+
+  if (
+    /download|initializ|not available|unavailable|not ready|not downloaded/.test(
+      lower
+    )
+  ) {
+    return makeClientError('ON_DEVICE_MODEL_NOT_READY');
+  }
+
+  if (
+    hasImage &&
+    /multimodal|vision|modality|unsupported|not support|prompt-api|inline.?data|image/.test(
+      lower
+    )
+  ) {
+    return makeClientError('ON_DEVICE_IMAGE_UNSUPPORTED');
+  }
+
+  // Offline photo create most often fails because multimodal Nano is not enabled.
+  if (hasImage) {
+    return makeClientError('ON_DEVICE_IMAGE_UNSUPPORTED');
+  }
+
+  const wrapped = makeClientError('ON_DEVICE_GENERATION_FAILED');
+  wrapped.cause = err;
+  wrapped.message = `${wrapped.message} ${message}`.trim();
+  return wrapped;
+}
+
 /**
  * Online → ALWAYS cloud. Offline/airplane → ALWAYS on-device (including first image turn).
  * Uses shared connectivity (Capacitor Network on native, navigator.onLine on web).
@@ -67,12 +131,22 @@ export async function hybridGenerate({ finalPrompt, imageFile }) {
   const hasImage = Boolean(imageFile);
 
   if (!useCloud) {
+    try {
+      // Offline image turns need the model present before generateContent.
+      await ensureDeviceModelReady({ awaitReady: true });
+    } catch (err) {
+      throw mapOnDeviceFailure(err, hasImage);
+    }
+  } else {
     kickDeviceModelInit();
   }
 
   const parts = [finalPrompt];
   if (hasImage) {
-    parts.push(await fileToInlineData(imageFile));
+    const prepared = await prepareImageForInference(imageFile, {
+      forOnDevice: !useCloud,
+    });
+    parts.push(await fileToInlineData(prepared));
   }
 
   const model = useCloud ? cloudVisionModel : onDeviceModel;
@@ -85,10 +159,7 @@ export async function hybridGenerate({ finalPrompt, imageFile }) {
     return { aiResponse, inferenceSource };
   } catch (err) {
     if (!useCloud) {
-      const message = String(err?.message || err || '');
-      throw new Error(
-        `On-device generation failed while offline. ${message}`.trim()
-      );
+      throw mapOnDeviceFailure(err, hasImage);
     }
     throw err;
   }

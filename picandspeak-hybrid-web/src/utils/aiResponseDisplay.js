@@ -29,10 +29,16 @@ function planFromParsedObject(obj, originalTrimmed) {
   const lines = obj.lines;
   const normalizedLines = Array.isArray(lines)
     ? lines
-        .map((line) => ({
-          en: typeof line?.en === 'string' ? line.en.trim() : '',
-          ko: typeof line?.ko === 'string' ? line.ko.trim() : '',
-        }))
+        .map((line) => {
+          if (typeof line === 'string') {
+            const en = line.trim();
+            return en ? { en, ko: '' } : { en: '', ko: '' };
+          }
+          return {
+            en: typeof line?.en === 'string' ? line.en.trim() : '',
+            ko: typeof line?.ko === 'string' ? line.ko.trim() : '',
+          };
+        })
         .filter((line) => line.en || line.ko)
     : [];
 

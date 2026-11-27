@@ -4,7 +4,11 @@ import {
   isOnline,
   subscribeOnlineStatus,
 } from '../utils/connectivity';
-import { resolveTempConversation } from './conversationIdBridge';
+import {
+  peekServerConversationId,
+  resolveTempConversation,
+} from './conversationIdBridge';
+import { normalizeAiResponse } from '../services/hybridGenerate';
 
 const QUEUE_KEY = 'picandspeak_save_queue_v1';
 
@@ -46,14 +50,24 @@ export function enqueueSave(item) {
   writeQueue(queue);
 }
 
+function normalizePayload(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  return {
+    ...payload,
+    aiResponse: normalizeAiResponse(payload.aiResponse),
+  };
+}
+
 async function postSave(item) {
+  const payload = normalizePayload(item.payload);
   if (item.kind === 'create') {
-    const response = await api.post('/conversations', item.payload);
+    const response = await api.post('/conversations', payload);
     return response.data;
   }
+  const conversationId = peekServerConversationId(item.conversationId);
   const response = await api.post(
-    `/conversations/${item.conversationId}/exchanges`,
-    item.payload
+    `/conversations/${conversationId}/exchanges`,
+    payload
   );
   return response.data;
 }
@@ -73,6 +87,17 @@ export async function flushSaveQueue() {
     while (queue.length > 0) {
       if (!isOnline()) break;
       const item = queue[0];
+      if (
+        item.kind === 'exchange' &&
+        item.conversationId &&
+        String(item.conversationId).startsWith('local-')
+      ) {
+        const mapped = peekServerConversationId(item.conversationId);
+        if (mapped && mapped !== item.conversationId) {
+          item.conversationId = mapped;
+          writeQueue(queue);
+        }
+      }
       try {
         const data = await postSave(item);
         if (item.kind === 'create') {

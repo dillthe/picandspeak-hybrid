@@ -16,7 +16,7 @@ Product overview → [repo root README](../README.md).
 | Explanation | Optional KO/ES line so the parent understands the sentence |
 | Voice button | TTS for pronunciation (Web Speech / Capacitor TTS) |
 | Online | Cloud Gemini generation, then background save to API |
-| Offline / airplane | On-device generation; saves queue in localStorage until online |
+| Offline / airplane | On-device generation (text + photo when multimodal Nano is enabled); saves queue in localStorage until online |
 | Age / Style | Shorter vs richer sentences for ages ~2–5 |
 
 Images stay on-device for generation and session preview — they are not uploaded as blobs to the backend.
@@ -89,6 +89,22 @@ npm run cap:android   # Android Studio
 2. `hybridGenerate` calls Firebase AI and updates the UI immediately.
 3. `saveQueue` persists via `POST /conversations` or `POST /conversations/{id}/exchanges`.
 4. Offline items sit in localStorage and flush when connectivity returns.
+
+## Offline photo generation (Chrome)
+
+On-device **text** works once Gemini Nano is downloaded. On-device **photos** need the multimodal Prompt API (Chrome Desktop 139+):
+
+1. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`
+2. Set **Prompt API for Gemini Nano multimodal input** to **Enabled**
+3. Restart Chrome
+4. Stay online once so the model can finish downloading (DevTools console: `await LanguageModel.availability()` → `available`)
+5. Go offline / airplane mode and create a new conversation with a JPEG/PNG photo
+
+Notes:
+
+- Supported image types for on-device: **JPEG / PNG** (the app re-encodes to JPEG before inference)
+- Capacitor Android WebView may not expose the same Chrome Prompt API; offline photo create is primarily a **Chrome Desktop** path today
+- If multimodal is not enabled, text-only follow-ups still work offline
 
 ---
 

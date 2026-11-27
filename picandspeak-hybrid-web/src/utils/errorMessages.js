@@ -146,6 +146,21 @@ const MESSAGES = {
     ko: '이미지를 선택해 주세요.',
     es: 'Selecciona una imagen.',
   },
+  ON_DEVICE_IMAGE_UNSUPPORTED: {
+    en: 'Offline photo generation needs Chrome’s on-device multimodal model. On desktop Chrome open chrome://flags, enable “Prompt API for Gemini Nano multimodal input”, restart Chrome, then try again. Text-only replies still work offline.',
+    ko: '오프라인 사진 생성은 Chrome 온디바이스 멀티모달 모델이 필요합니다. 데스크톱 Chrome에서 chrome://flags 로 이동해 “Prompt API for Gemini Nano multimodal input”을 Enabled로 켠 뒤 Chrome을 재시작하고 다시 시도해 주세요. 텍스트만으로 이어가기는 오프라인에서도 됩니다.',
+    es: 'La generación de fotos sin conexión necesita el modelo multimodal en el dispositivo de Chrome. En Chrome de escritorio abre chrome://flags, activa “Prompt API for Gemini Nano multimodal input”, reinicia Chrome e inténtalo de nuevo. Las respuestas solo de texto siguen funcionando sin conexión.',
+  },
+  ON_DEVICE_MODEL_NOT_READY: {
+    en: 'The on-device AI model is still downloading or unavailable. Stay online once to finish the download, then try offline again.',
+    ko: '온디바이스 AI 모델을 아직 받는 중이거나 사용할 수 없습니다. 온라인에서 한 번 다운로드를 끝낸 뒤 오프라인으로 다시 시도해 주세요.',
+    es: 'El modelo de IA en el dispositivo aún se está descargando o no está disponible. Conéctate una vez para terminar la descarga y vuelve a intentarlo sin conexión.',
+  },
+  ON_DEVICE_GENERATION_FAILED: {
+    en: 'On-device generation failed while offline.',
+    ko: '오프라인 온디바이스 생성에 실패했습니다.',
+    es: 'Falló la generación en el dispositivo sin conexión.',
+  },
   FILE_TOO_LARGE: {
     en: 'File size exceeds the 10MB limit.',
     ko: '파일 크기가 제한(10MB)을 초과했습니다.',

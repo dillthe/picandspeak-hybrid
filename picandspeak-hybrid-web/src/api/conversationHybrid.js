@@ -7,7 +7,7 @@ import { saveExchangeNowOrQueue } from './saveQueue';
 import {
   registerTempConversation,
   resolveTempConversation,
-  toServerConversationId,
+  peekServerConversationId,
 } from './conversationIdBridge';
 
 function toStoredAiResponse(aiResponse) {
@@ -130,19 +130,18 @@ export const addExchangeHybrid = async ({
     hadImage,
   });
 
-  const savePromise = (async () => {
-    const serverConversationId = await toServerConversationId(conversationId);
-    return saveExchangeNowOrQueue({
-      kind: 'exchange',
-      conversationId: serverConversationId,
-      payload: {
-        userMessage,
-        aiResponse,
-        hadImage,
-        inferenceSource,
-      },
-    });
-  })();
+  // Do not await temp→real resolution here — that blocked offline follow-ups
+  // from entering the save queue until create flushed (and lost them on reload).
+  const savePromise = saveExchangeNowOrQueue({
+    kind: 'exchange',
+    conversationId: peekServerConversationId(conversationId),
+    payload: {
+      userMessage,
+      aiResponse,
+      hadImage,
+      inferenceSource,
+    },
+  });
 
   return {
     conversation_id: conversationId,

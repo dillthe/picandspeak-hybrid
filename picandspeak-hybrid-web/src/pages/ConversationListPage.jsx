@@ -2,6 +2,10 @@ import { useState, useEffect, useRef, Fragment, useMemo, useCallback } from 'rea
 import { useNavigate } from 'react-router-dom';
 import { deleteAccount, logout } from '../api/authService';
 import { getConversationList, createConversationFromImage, getFullConversation, addExchangeToConversation, deleteConversation } from '../api/conversationService';
+import { subscribeConversationResolved } from '../api/conversationIdBridge';
+import { prepareImageForInference } from '../utils/imageCompression';
+import { isOnline } from '../utils/connectivity';
+import { kickDeviceModelInit } from '../firebase/ai';
 import { sendFeedback } from '../api/feedbackService';
 import { getAiResponseDisplayPlan } from '../utils/aiResponseDisplay';
 import { renderFormattedAiText } from '../utils/aiTextFormatting';
@@ -100,6 +104,44 @@ function ConversationListPage() {
 
   useEffect(() => {
     loadConversations();
+  }, []);
+
+  // When offline creates flush after reconnect, remap temp local-* ids to server ids.
+  useEffect(() => {
+    return subscribeConversationResolved((tempId, realId) => {
+      setSelectedConversationId((current) => (current === tempId ? realId : current));
+      setConversation((prev) =>
+        prev?.conversation_id === tempId || prev?.conversationId === tempId
+          ? { ...prev, conversation_id: realId }
+          : prev
+      );
+      setConversations((prev) =>
+        prev.map((c) => (c.id === tempId ? { ...c, id: realId } : c))
+      );
+      void getConversationList()
+        .then((list) => {
+          const normalized = (list || []).map((item) => ({
+            id: item.id,
+            title: item.title?.trim() || `Conversation ${item.id.slice(0, 8)}...`,
+            lastUpdateTime: item.lastUpdatedAt ? new Date(item.lastUpdatedAt).getTime() : 0,
+          }));
+          setConversations((prev) => {
+            const serverIds = new Set(normalized.map((c) => c.id));
+            const pendingLocal = prev.filter(
+              (c) => String(c.id).startsWith('local-') && c.id !== tempId && !serverIds.has(c.id)
+            );
+            return [...pendingLocal, ...normalized];
+          });
+        })
+        .catch(() => {
+          // keep remapped local state
+        });
+    });
+  }, []);
+
+  // Warm on-device Nano download while online so offline photo turns are ready.
+  useEffect(() => {
+    kickDeviceModelInit();
   }, []);
 
   useEffect(() => {
@@ -262,7 +304,15 @@ function ConversationListPage() {
     try {
       setUploading(true);
       setError('');
-      const response = await createConversationFromImage(file, null, null, lang);
+      const preparedFile = await prepareImageForInference(file, {
+        forOnDevice: !isOnline(),
+      });
+      const response = await createConversationFromImage(
+        preparedFile,
+        null,
+        null,
+        lang
+      );
       const tempId = response.conversation_id || response.conversationId;
 
       if (!tempId) {

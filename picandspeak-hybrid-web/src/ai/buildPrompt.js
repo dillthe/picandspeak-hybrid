@@ -45,7 +45,10 @@ export function extractLastContext(history, maxChars = 280) {
       const parsed = JSON.parse(jsonStr);
       if (Array.isArray(parsed.lines) && parsed.lines.length > 0) {
         const en = parsed.lines
-          .map((line) => (typeof line?.en === 'string' ? line.en.trim() : ''))
+          .map((line) => {
+            if (typeof line === 'string') return line.trim();
+            return typeof line?.en === 'string' ? line.en.trim() : '';
+          })
           .filter(Boolean)
           .join(' ');
         if (en) {
@@ -67,7 +70,8 @@ export function extractLastContext(history, maxChars = 280) {
 
 /**
  * Ultra-light prompt for Firebase AI (cloud first photo / on-device exchange).
- * User question must drive the sentence when provided.
+ * Photo only → base + describe task. Photo + text → weave ask into the picture.
+ * Empty text continue → scene context + one new sentence.
  */
 export function buildClientPrompt({
   level,
@@ -77,7 +81,8 @@ export function buildClientPrompt({
   hasImage,
 }) {
   const safeLevel = LEVEL_LINE[level] ? level : DEFAULT_PROMPT_LEVEL;
-  const question = userPrompt && String(userPrompt).trim() ? String(userPrompt).trim() : '';
+  const question =
+    userPrompt && String(userPrompt).trim() ? String(userPrompt).trim() : '';
   const parts = [
     ROLE_LINE,
     LEVEL_LINE[safeLevel],
@@ -85,14 +90,15 @@ export function buildClientPrompt({
     jsonRule(explanationLang),
   ];
 
-
   if (!hasImage && lastContext) {
     parts.push(`Scene context: "${lastContext}"`);
   }
 
   if (question) {
     parts.push(
-      `Answer this user request in that one English sentence: "${question}"`
+      hasImage
+        ? `Using the picture, answer this user request in that one English sentence: "${question}"`
+        : `Answer this user request in that one English sentence: "${question}"`
     );
   } else if (hasImage) {
     parts.push('Describe the main thing in the picture.');

@@ -24,27 +24,46 @@ export const onDeviceModel = getGenerativeModel(ai, {
   mode: InferenceMode.ONLY_ON_DEVICE,
 });
 
-let deviceInitStarted = false;
+let deviceInitPromise = null;
 
-/** Kick off Nano download in the background; do not block generate. */
-export function kickDeviceModelInit() {
-  if (deviceInitStarted) return;
-  deviceInitStarted = true;
-  try {
-    if (typeof onDeviceModel.initializeDeviceModel === 'function') {
-      void onDeviceModel
-        .initializeDeviceModel((progress) => {
+/**
+ * Kick off / await Gemini Nano download.
+ * Offline generate should await this so the first image turn does not race the download.
+ * @param {{ awaitReady?: boolean }} [options]
+ * @returns {Promise<void>}
+ */
+export function ensureDeviceModelReady({ awaitReady = false } = {}) {
+  if (!deviceInitPromise) {
+    deviceInitPromise = (async () => {
+      try {
+        if (typeof onDeviceModel.initializeDeviceModel !== 'function') {
+          return;
+        }
+        await onDeviceModel.initializeDeviceModel((progress) => {
           if (import.meta.env.DEV) {
             console.log(
               `On-device model download: ${Math.round(progress * 10000) / 100}%`
             );
           }
-        })
-        .catch((err) => {
-          console.warn('initializeDeviceModel failed:', err);
         });
-    }
-  } catch (err) {
-    console.warn('initializeDeviceModel skipped:', err);
+      } catch (err) {
+        // Allow a later retry after a failed download/init.
+        deviceInitPromise = null;
+        console.warn('initializeDeviceModel failed:', err);
+        throw err;
+      }
+    })();
   }
+
+  if (awaitReady) {
+    return deviceInitPromise;
+  }
+
+  void deviceInitPromise.catch(() => {});
+  return Promise.resolve();
+}
+
+/** Fire-and-forget init (warm path). */
+export function kickDeviceModelInit() {
+  void ensureDeviceModelReady({ awaitReady: false });
 }

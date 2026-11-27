@@ -3,4 +3,5 @@ export {
   cloudVisionModel,
   onDeviceModel,
   kickDeviceModelInit,
+  ensureDeviceModelReady,
 } from './firebase/ai';
