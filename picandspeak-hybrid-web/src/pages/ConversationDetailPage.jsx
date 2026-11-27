@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getFullConversation, addExchangeToConversation } from '../api/conversationService';
+import {
+  getFullConversation,
+  addExchangeToConversation,
+  rememberConversationLocally,
+  rememberExchangeLocally,
+} from '../api/conversationService';
+import { getCachedFullConversation } from '../api/conversationCache';
 import { getAiResponseDisplayPlan } from '../utils/aiResponseDisplay';
 import { renderFormattedAiText } from '../utils/aiTextFormatting';
 import { getSpeechVoiceOptions, pickPreferredSpeechVoice } from '../utils/speechVoices';
@@ -153,6 +159,21 @@ function ConversationDetailPage() {
   }, [conversation, scrollToBottom]);
 
   const loadConversation = useCallback(async (showLoading = true) => {
+    if (!conversationId) return;
+
+    if (String(conversationId).startsWith('local-')) {
+      const cached = getCachedFullConversation(conversationId);
+      if (cached) {
+        setConversation(cached);
+        setError('');
+      } else {
+        setConversation(null);
+        setError(resolveError({ code: 'OFFLINE_NO_CACHE' }, 'LOAD_CONVERSATION_FAILED'));
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       if (showLoading) {
         setLoading(true);
@@ -161,6 +182,7 @@ function ConversationDetailPage() {
       setConversation(data);
       setError('');
     } catch (err) {
+      setConversation(null);
       setError(resolveError(err, 'LOAD_CONVERSATION_FAILED'));
     } finally {
       if (showLoading) {
@@ -216,12 +238,18 @@ function ConversationDetailPage() {
         };
         setConversation((prev) => {
           const previousHistory = prev?.history || [];
-          return {
+          const next = {
             ...prev,
+            conversation_id: prev?.conversation_id || conversationId,
             history: previousHistory.map((ex) =>
               ex.exchange_id === tempExchange.exchange_id ? mappedExchange : ex
             ),
           };
+          queueMicrotask(() => {
+            rememberConversationLocally(next, { listTitle: next.title });
+            rememberExchangeLocally(conversationId, mappedExchange);
+          });
+          return next;
         });
         setError('');
       }

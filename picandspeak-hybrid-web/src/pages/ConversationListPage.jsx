@@ -1,13 +1,22 @@
 import { useState, useEffect, useRef, Fragment, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { deleteAccount, logout } from '../api/authService';
-import { getConversationList, createConversationFromImage, getFullConversation, addExchangeToConversation, deleteConversation } from '../api/conversationService';
+import {
+  getConversationList,
+  createConversationFromImage,
+  getFullConversation,
+  addExchangeToConversation,
+  deleteConversation,
+  rememberConversationLocally,
+  rememberExchangeLocally,
+} from '../api/conversationService';
 import { subscribeConversationResolved } from '../api/conversationIdBridge';
 import {
   getSaveQueueLength,
   isFlushingSaveQueue,
   subscribeSaveQueueFlushed,
 } from '../api/saveQueue';
+import { getCachedFullConversation } from '../api/conversationCache';
 import { prepareImageForInference } from '../utils/imageCompression';
 import { isOnline } from '../utils/connectivity';
 import { kickDeviceModelInit } from '../firebase/ai';
@@ -192,9 +201,20 @@ function ConversationListPage() {
 
   const loadConversation = useCallback(async (showLoading = true) => {
     if (!selectedConversationId) return null;
-    // Local optimistic conversations are not on the server yet.
+
+    // Local optimistic threads: prefer in-memory state; fall back to cache after switch-away.
     if (String(selectedConversationId).startsWith('local-')) {
-      return null;
+      const cached = getCachedFullConversation(selectedConversationId);
+      if (cached) {
+        setConversation((prev) => {
+          const prevId = prev?.conversation_id || prev?.conversationId;
+          if (prevId === selectedConversationId && (prev?.history?.length || 0) > 0) {
+            return prev;
+          }
+          return cached;
+        });
+      }
+      return cached;
     }
 
     try {
@@ -206,6 +226,7 @@ function ConversationListPage() {
       setError('');
       return data;
     } catch (err) {
+      setConversation(null);
       setError(resolveError(err, 'LOAD_CONVERSATION_FAILED'));
       return null;
     } finally {
@@ -216,11 +237,7 @@ function ConversationListPage() {
   }, [selectedConversationId]);
 
   useEffect(() => {
-    if (
-      selectedConversationId &&
-      !showNewConversation &&
-      !String(selectedConversationId).startsWith('local-')
-    ) {
+    if (selectedConversationId && !showNewConversation) {
       // Offline sync in progress — wait for flush so we don't replace history with partial server data.
       if (deferServerReloadForIdRef.current === selectedConversationId) {
         return;
@@ -294,12 +311,15 @@ function ConversationListPage() {
       const list = await getConversationList();
       const normalizedConversations = (list || []).map((item) => ({
         id: item.id,
-        title: item.title?.trim() || `Conversation ${item.id.slice(0, 8)}...`,
+        title: item.title?.trim() || `Conversation ${String(item.id).slice(0, 8)}...`,
         lastUpdateTime: item.lastUpdatedAt ? new Date(item.lastUpdatedAt).getTime() : 0,
       }));
       setConversations(normalizedConversations);
       setError('');
     } catch (err) {
+      if (err?.code === 'OFFLINE_NO_CACHE') {
+        setConversations([]);
+      }
       setError(resolveError(err, 'LOAD_LIST_FAILED'));
     } finally {
       setLoading(false);
@@ -371,10 +391,14 @@ function ConversationListPage() {
 
       setShowNewConversation(false);
       setSelectedConversationId(tempId);
-      setConversation({
+      const created = {
         conversation_id: tempId,
         title: response.title,
         history: response.history || response.last_exchange || [],
+      };
+      setConversation(created);
+      rememberConversationLocally(created, {
+        listTitle: response.title || 'New conversation',
       });
       setConversations((prev) => [
         {
@@ -393,11 +417,16 @@ function ConversationListPage() {
           return;
         }
         setSelectedConversationId((current) => (current === tempId ? realId : current));
-        setConversation((prev) =>
-          prev?.conversation_id === tempId || prev?.conversationId === tempId
-            ? { ...prev, conversation_id: realId }
-            : prev
-        );
+        setConversation((prev) => {
+          if (prev?.conversation_id === tempId || prev?.conversationId === tempId) {
+            const next = { ...prev, conversation_id: realId };
+            queueMicrotask(() =>
+              rememberConversationLocally(next, { listTitle: next.title })
+            );
+            return next;
+          }
+          return prev;
+        });
         setConversations((prev) =>
           prev.map((c) => (c.id === tempId ? { ...c, id: realId } : c))
         );
@@ -416,6 +445,7 @@ function ConversationListPage() {
   };
 
   const handleSelectConversation = useCallback((conversationId) => {
+    setConversation(null);
     setSelectedConversationId(conversationId);
     setShowNewConversation(false);
     // 사이드바는 열린 상태로 유지 (사용자가 원하면 닫을 수 있음)
@@ -471,19 +501,26 @@ function ConversationListPage() {
 
       const latest = addResult?.last_exchange?.[0];
       if (latest) {
-        setConversation((prev) => ({
-          ...prev,
-          title: prev?.title,
-          history: (prev?.history || []).map((ex) =>
-            ex.exchange_id === tempExchange.exchange_id
-              ? {
-                  ...latest,
-                  user_message: latest.user_message || currentUserMessage,
-                  image_preview: undefined,
-                }
-              : ex
-          ),
-        }));
+        const mapped = {
+          ...latest,
+          user_message: latest.user_message || currentUserMessage,
+          image_preview: undefined,
+        };
+        setConversation((prev) => {
+          const next = {
+            ...prev,
+            conversation_id: prev?.conversation_id || selectedConversationId,
+            title: prev?.title,
+            history: (prev?.history || []).map((ex) =>
+              ex.exchange_id === tempExchange.exchange_id ? mapped : ex
+            ),
+          };
+          queueMicrotask(() => {
+            rememberConversationLocally(next, { listTitle: next.title });
+            rememberExchangeLocally(selectedConversationId, mapped);
+          });
+          return next;
+        });
         setConversations((prev) => {
           const updated = prev.map((c) =>
             c.id === selectedConversationId
@@ -544,10 +581,14 @@ function ConversationListPage() {
       setUserInput('');
       clearImageAttachment();
       setSelectedConversationId(tempId);
-      setConversation({
+      const created = {
         conversation_id: tempId,
         title: response.title,
         history: response.history || response.last_exchange || [],
+      };
+      setConversation(created);
+      rememberConversationLocally(created, {
+        listTitle: response.title || 'New conversation',
       });
       setConversations((prev) => [
         {
@@ -564,11 +605,16 @@ function ConversationListPage() {
         const realId = saved?.conversation_id || saved?.conversationId;
         if (!realId) return;
         setSelectedConversationId((current) => (current === tempId ? realId : current));
-        setConversation((prev) =>
-          prev?.conversation_id === tempId || prev?.conversationId === tempId
-            ? { ...prev, conversation_id: realId }
-            : prev
-        );
+        setConversation((prev) => {
+          if (prev?.conversation_id === tempId || prev?.conversationId === tempId) {
+            const next = { ...prev, conversation_id: realId };
+            queueMicrotask(() =>
+              rememberConversationLocally(next, { listTitle: next.title })
+            );
+            return next;
+          }
+          return prev;
+        });
         setConversations((prev) =>
           prev.map((c) => (c.id === tempId ? { ...c, id: realId } : c))
         );
@@ -884,6 +930,11 @@ function ConversationListPage() {
 
   const handleDeleteConversation = useCallback(async (e, conversationId) => {
     e.stopPropagation(); // 부모 버튼의 클릭 이벤트 방지
+
+    if (!isOnline()) {
+      setError(tError('OFFLINE_DELETE_DISABLED'));
+      return;
+    }
 
     if (!window.confirm('Are you sure you want to delete this conversation?')) {
       return;

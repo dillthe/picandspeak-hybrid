@@ -51,6 +51,11 @@ const MESSAGES = {
     ko: '대화 목록을 불러오지 못했습니다.',
     es: 'No se pudo cargar la lista de conversaciones.',
   },
+  OFFLINE_NO_CACHE: {
+    en: 'Only conversations you opened before are available offline.',
+    ko: '이전에 열어본 대화만 오프라인에서 볼 수 있어요.',
+    es: 'Sin conexión solo puedes ver conversaciones que abriste antes.',
+  },
   DELETE_ACCOUNT_FAILED: {
     en: 'Failed to delete account.',
     ko: '계정을 삭제하지 못했습니다.',
@@ -70,6 +75,11 @@ const MESSAGES = {
     en: 'Failed to delete conversation.',
     ko: '대화를 삭제하지 못했습니다.',
     es: 'No se pudo eliminar la conversación.',
+  },
+  OFFLINE_DELETE_DISABLED: {
+    en: 'Deleting conversations requires a network connection.',
+    ko: '대화 삭제는 온라인에서만 할 수 있어요.',
+    es: 'Para eliminar conversaciones necesitas conexión.',
   },
   AUTH_REQUIRED: {
     en: 'Authentication required.',

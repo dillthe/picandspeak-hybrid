@@ -45,6 +45,48 @@ export function getSaveQueueLength() {
   return readQueue().length;
 }
 
+/**
+ * Pending exchanges for a conversation (server id or local-*).
+ * Also matches items still keyed by temp id when bridge already mapped to realId.
+ */
+export function getPendingExchangesForConversation(conversationId) {
+  if (!conversationId) return [];
+  const queue = readQueue();
+  return queue.filter((item) => {
+    if (item?.kind !== 'exchange') return false;
+    const queuedId = item.conversationId;
+    if (!queuedId) return false;
+    if (queuedId === conversationId) return true;
+    const mapped = peekServerConversationId(queuedId);
+    return mapped === conversationId;
+  });
+}
+
+/** Offline creates not yet flushed — for merging into the sidebar list. */
+export function getPendingLocalCreates() {
+  const queue = readQueue();
+  const seen = new Set();
+  const out = [];
+  for (const item of queue) {
+    if (item?.kind !== 'create' || !item.tempConversationId) continue;
+    const tempId = item.tempConversationId;
+    if (seen.has(tempId)) continue;
+    const mapped = peekServerConversationId(tempId);
+    if (mapped && mapped !== tempId) continue;
+    seen.add(tempId);
+    const title =
+      item.payload?.aiResponse?.title ||
+      item.payload?.aiResponse?.response ||
+      'New conversation';
+    out.push({
+      id: tempId,
+      title: typeof title === 'string' ? title : 'New conversation',
+      lastUpdatedAt: null,
+    });
+  }
+  return out;
+}
+
 function readQueue() {
   try {
     const raw = localStorage.getItem(QUEUE_KEY);
