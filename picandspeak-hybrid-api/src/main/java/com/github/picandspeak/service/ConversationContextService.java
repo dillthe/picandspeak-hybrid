@@ -45,7 +45,8 @@ public class ConversationContextService {
         UserEntity user = userRepository.findUserByUserId(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User Id " + userId + " not found"));
 
-        aiUsageLimitService.assertWithinLimits(userId, request.isHadImage());
+        aiUsageLimitService.assertWithinLimits(
+                userId, request.isHadImage(), request.getInferenceSource());
 
         ConversationContext context = createNewContext(user);
         updateTitleIfEmpty(context, request.getAiResponse().getTitle());
@@ -79,7 +80,8 @@ public class ConversationContextService {
                 .findByConversationIdAndUser_UserId(conversationId, userId)
                 .orElseThrow(() -> new NotFoundException("Conversation Id doesn't exist"));
 
-        aiUsageLimitService.assertWithinLimits(userId, request.isHadImage());
+        aiUsageLimitService.assertWithinLimits(
+                userId, request.isHadImage(), request.getInferenceSource());
 
         updateTitleIfEmpty(context, request.getAiResponse().getTitle());
         saveExchange(

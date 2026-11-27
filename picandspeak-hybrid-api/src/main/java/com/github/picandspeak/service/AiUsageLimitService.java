@@ -17,7 +17,14 @@ public class AiUsageLimitService {
     private final AiUsageLimitProperties properties;
     private final ExchangeRepository exchangeRepository;
 
-    public void assertWithinLimits(Integer userId, boolean hasNewImage) {
+    /**
+     * Cloud AI cost limits only. ON_DEVICE skips all quotas; hadImage is unchanged for storage.
+     */
+    public void assertWithinLimits(Integer userId, boolean hasNewImage, String inferenceSource) {
+        if (isOnDevice(inferenceSource)) {
+            return;
+        }
+
         int exchangeCap = properties.getDailyExchanges();
         int imageCap = properties.getDailyImageRequests();
         if (exchangeCap <= 0 && (imageCap <= 0 || !hasNewImage)) {
@@ -43,6 +50,13 @@ public class AiUsageLimitService {
                         "You have used all photo uploads for today. Please try again tomorrow.");
             }
         }
+    }
+
+    private static boolean isOnDevice(String inferenceSource) {
+        if (inferenceSource == null || inferenceSource.isBlank()) {
+            return false;
+        }
+        return "ON_DEVICE".equalsIgnoreCase(inferenceSource.trim());
     }
 
     private ZonedDateTime startOfConfiguredDay() {
