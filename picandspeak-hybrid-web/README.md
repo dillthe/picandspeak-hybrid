@@ -15,8 +15,8 @@ Product overview → [repo root README](../README.md).
 | Photo + prompt | Accurate, kid-level English the parent can model aloud |
 | Explanation | Optional KO/ES line so the parent understands the sentence |
 | Voice button | TTS for pronunciation (Web Speech / Capacitor TTS) |
-| Online | Cloud Gemini generation, then background save to API |
-| Offline / airplane | On-device generation (text + photo when multimodal Nano is enabled); saves queue in localStorage until online |
+| Online | Cloud Gemini generation, then immediate or background save to API |
+| Offline / airplane | On-device generation (text + photo when multimodal Nano is enabled); saves queue in localStorage until online; previously opened chats load from a local conversation cache |
 | Age / Style | Shorter vs richer sentences for ages ~2–5 |
 
 Images stay on-device for generation and session preview — they are not uploaded as blobs to the backend.
@@ -29,7 +29,7 @@ Images stay on-device for generation and session preview — they are not upload
 - **React Router** — client-side routing
 - **Axios** — HTTP client (cookies + `X-AUTH-TOKEN`)
 - **Firebase** — App Check + Firebase AI (Gemini)
-- **Capacitor 8** — Camera, Text-to-Speech, Android shell
+- **Capacitor 8** — Camera, Network, Text-to-Speech, Android shell
 - **vite-plugin-pwa** — PWA manifest and service worker
 
 ---
@@ -49,12 +49,18 @@ Create `.env` in this folder (gitignored):
 | Variable | Description |
 |----------|-------------|
 | `VITE_API_URL` | API base URL for the native app. Defaults to `https://picandspeak-hybrid.onrender.com/api` if unset |
-| `VITE_FIREBASE_API_KEY` (and related) | Firebase web config (`src/firebase/app.js`) |
+| `VITE_FIREBASE_API_KEY` | Firebase web config |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase auth domain |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase project id |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase storage bucket |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase messaging sender id |
+| `VITE_FIREBASE_APP_ID` | Firebase app id |
 | `VITE_RECAPTCHA_SITE_KEY` | App Check reCAPTCHA (optional) |
-| `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` | App Check debug token for local (optional) |
+| `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` | App Check debug token for local / native (optional) |
+| `VITE_FIREBASE_APPCHECK_USE_DEBUG` | Set to `true` to force App Check debug mode outside DEV (optional) |
 | `VITE_FIREBASE_AI_MODEL` | Model id (default `gemini-3.1-flash-lite`) |
 
-In the browser, `API_BASE_URL` is `/api`. Vite proxies that to `http://localhost:8081`.
+Firebase keys are read in `src/firebase/app.js`. In the browser, `API_BASE_URL` is `/api`. Vite proxies that to `http://localhost:8081`.
 
 ### 3. Dev server
 
@@ -85,10 +91,18 @@ npm run cap:android   # Android Studio
 
 ## Hybrid flow
 
-1. User starts or continues with an image and/or prompt.
-2. `hybridGenerate` calls Firebase AI and updates the UI immediately.
-3. `saveQueue` persists via `POST /conversations` or `POST /conversations/{id}/exchanges`.
-4. Offline items sit in localStorage and flush when connectivity returns.
+1. UI calls `createConversationFromImage` / `addExchangeToConversation` (`conversationService.js`).
+2. Those delegate to `conversationHybrid.js`, which runs `hybridGenerate` (Firebase AI cloud or on-device) and updates the UI immediately.
+3. Persistence goes through `saveExchangeNowOrQueue` (`saveQueue.js`): online saves usually POST right away; offline / failed / unresolved `local-*` ids stay queued in localStorage.
+4. Temporary create ids (`local-*`) are remapped via `conversationIdBridge.js` after `POST /conversations` succeeds.
+5. Each save posts text + metadata (`userMessage`, `aiResponse`, `hadImage`, `inferenceSource`) — not image bytes.
+6. When connectivity returns, the queue flushes to the API.
+
+## Offline browse & follow-up
+
+Online `GET` list/full responses are write-through cached in localStorage (`conversationCache.js`). Offline (or after a network failure), the client serves that cache and merges pending queue items. Threads never opened while online may show `OFFLINE_NO_CACHE` instead of a generic network error. Follow-ups on a cached thread still use on-device generation + the save queue.
+
+Connectivity uses Capacitor `@capacitor/network` on native (`connectivity.js`); the UI shows a connectivity badge when offline.
 
 ## Offline photo generation (Chrome)
 
@@ -113,16 +127,18 @@ Notes:
 ```
 picandspeak-hybrid-web/
 ├── src/
-│   ├── api/                 # Axios, auth, conversations, feedback, save queue
+│   ├── api/                 # Axios, auth, conversationService façade,
+│   │                        # conversationHybrid, conversationCache,
+│   │                        # conversationIdBridge, saveQueue, feedback
 │   ├── ai/                  # Client prompt building
-│   ├── components/
+│   ├── components/          # Composer, ConnectivityBadge, feedback, etc.
 │   ├── constants/
 │   ├── firebase/            # Firebase app + AI
 │   ├── hooks/
 │   ├── pages/               # Login, SignUp, Conversation List/Detail
 │   ├── services/            # hybridGenerate (online/offline)
 │   ├── styles/
-│   ├── utils/               # TTS, camera, compression, formatting
+│   ├── utils/               # TTS, camera, compression, connectivity, formatting
 │   ├── App.jsx
 │   └── main.jsx
 ├── public/
@@ -155,7 +171,9 @@ Base: `/api` in the browser; `VITE_API_URL` (or Render default) on native.
 - Auth session (access token + refresh cookie)
 - Gallery / camera conversations with age & style controls
 - Explanation language + TTS voice selection
-- Offline save queue + PWA install
+- Offline save queue + conversation list/full cache
+- Connectivity badge (native Network + browser online events)
+- PWA install
 - Feedback modal
 
 ## Deployment

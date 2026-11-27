@@ -11,7 +11,7 @@ iOS is not set up in this repo. When you add it later: `npm i -D @capacitor/ios`
 | App ID | `com.github.picandspeak.hybrid` |
 | App name | `Picandspeak` |
 | Web assets | `dist` (`capacitor.config.json` → `webDir`) |
-| Packages | `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/camera`, `@capacitor-community/text-to-speech` |
+| Packages | `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/camera`, `@capacitor/network`, `@capacitor-community/text-to-speech` |
 
 ## Prerequisites
 
@@ -59,7 +59,7 @@ In the browser/PWA, the client calls same-origin `/api` (Vite proxy or Vercel re
 
 On Capacitor Android, `API_BASE_URL` is the direct API URL from `VITE_API_URL`, or:
 
-`https://picandspeak.onrender.com/api`
+`https://picandspeak-hybrid.onrender.com/api`
 
 Set this in `.env` before building the web bundle you sync:
 

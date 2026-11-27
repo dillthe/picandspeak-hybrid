@@ -4,7 +4,7 @@
 
 Built for **parents who speak English as a second language** and want to teach their children more accurate English—without guessing the “right” phrase themselves. Point the camera at what’s in front of you; the app suggests natural English you can say together.
 
-Works **online** (cloud Gemini) and **offline** (on-device AI), with chats saved when the network returns.
+Works **online** (cloud Gemini) and **offline** (on-device AI), with chats queued for save when the network returns and previously opened threads readable from a local cache.
 
 | | |
 |---|---|

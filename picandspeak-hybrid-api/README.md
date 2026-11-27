@@ -13,7 +13,7 @@ Product demo / what to show judges → [root README](../README.md).
 | Login / signup | JWT + refresh cookie |
 | Chat history after generation | Persist exchanges the client already produced |
 | Offline → online again | Accept queued saves when the app reconnects |
-| Daily caps (if enabled) | Enforce exchange / image limits |
+| Daily caps (if enabled) | Enforce exchange / image limits for **cloud** inference only |
 
 Images are not stored as blobs here in the hybrid flow.
 
@@ -46,8 +46,8 @@ Images are not stored as blobs here in the hybrid flow.
 | `DB_NAME` | Prod: yes; local/dev: optional | Defaults to `picandspeak_hybrid` on local/dev |
 | `JWT_ACCESS_MINUTES` | Optional | Access token lifetime (default `15`) |
 | `JWT_REFRESH_DAYS` | Optional | Refresh token lifetime (default `14`) |
-| `LIMITS_AI_DAILY_EXCHANGES` | Optional | Daily exchange cap (`0` = unlimited) |
-| `LIMITS_AI_DAILY_IMAGE_REQUESTS` | Optional | Daily image-request cap |
+| `LIMITS_AI_DAILY_EXCHANGES` | Optional | Daily exchange cap. Default `0` (unlimited) in base config; **prod profile default `30`**. `0` = unlimited |
+| `LIMITS_AI_DAILY_IMAGE_REQUESTS` | Optional | Daily image-request cap (default `10`) |
 | `PORT` | Optional | HTTP port on prod (default `10000`) |
 
 Example for local (PowerShell):
@@ -97,8 +97,10 @@ picandspeak-hybrid-api/
 │   ├── web/controller/     # Sign, conversations, feedback
 │   ├── web/DTO/            # Request/response models
 │   ├── web/filters/        # JWT + logging filters
+│   ├── web/validation/     # Request validation helpers
 │   ├── service/            # Auth, conversations, limits, feedback
 │   ├── repository/         # JPA entities & repositories
+│   ├── config/             # Limit + cookie properties
 │   ├── config/security/    # Security, JWT, cookies, CORS
 │   └── PicandspeakApplication.java
 ├── src/main/resources/
@@ -131,6 +133,15 @@ Base path: `/api`.
 - `POST /{id}/exchanges` — append exchange
 - `DELETE /{id}` — delete conversation
 
+Create / append bodies include text fields plus:
+
+| Field | Meaning |
+|-------|---------|
+| `userMessage` | User prompt text |
+| `aiResponse` | Client-generated reply |
+| `hadImage` | Whether this exchange used an image (boolean; no image bytes) |
+| `inferenceSource` | `ON_DEVICE` or `IN_CLOUD` |
+
 ### Feedback (`/api/feedback`)
 
 - `POST /` — submit feedback
@@ -140,9 +151,10 @@ Send `X-AUTH-TOKEN` (or the configured access header) on protected routes. Brows
 ## Hybrid role
 
 1. Client generates AI replies (Firebase AI).
-2. Client posts text (and metadata such as `hadImage`) to this API.
-3. API persists conversations/exchanges and enforces daily limits.
-4. Images themselves are not stored as blobs on the server in the hybrid flow.
+2. Client posts text + metadata (`hadImage`, `inferenceSource`) — **not** image bytes.
+3. API persists conversations/exchanges.
+4. Daily limits apply only to **cloud** (`IN_CLOUD`) usage. **`ON_DEVICE` skips all daily quotas** (`AiUsageLimitService`); `hadImage` is still stored for history.
+5. Images themselves are not stored as blobs on the server in the hybrid flow.
 
 ## CORS
 
