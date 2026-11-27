@@ -1,13 +1,31 @@
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 
-let cachedOnline =
-  typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-let initPromise = null;
-const listeners = new Set();
+/** HMR-safe singleton — duplicate window online listeners caused parallel flushes. */
+function store() {
+  if (typeof window === 'undefined') {
+    return {
+      cachedOnline: true,
+      initPromise: null,
+      listeners: new Set(),
+      nativeBound: false,
+      windowBound: false,
+    };
+  }
+  if (!window.__picandspeakConnectivity) {
+    window.__picandspeakConnectivity = {
+      cachedOnline: navigator.onLine !== false,
+      initPromise: null,
+      listeners: new Set(),
+      nativeBound: false,
+      windowBound: false,
+    };
+  }
+  return window.__picandspeakConnectivity;
+}
 
 function notify(online) {
-  listeners.forEach((listener) => {
+  store().listeners.forEach((listener) => {
     try {
       listener(online);
     } catch (err) {
@@ -17,22 +35,24 @@ function notify(online) {
 }
 
 function setOnline(next) {
+  const s = store();
   const online = Boolean(next);
-  if (cachedOnline === online) return;
-  cachedOnline = online;
+  if (s.cachedOnline === online) return;
+  s.cachedOnline = online;
   notify(online);
 }
 
 /** Sync snapshot used by generate + save queue. */
 export function isOnline() {
-  return cachedOnline;
+  return store().cachedOnline;
 }
 
 /** Subscribe to connection changes. Returns unsubscribe. */
 export function subscribeOnlineStatus(listener) {
-  listeners.add(listener);
+  const s = store();
+  s.listeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    s.listeners.delete(listener);
   };
 }
 
@@ -41,32 +61,45 @@ export function subscribeOnlineStatus(listener) {
  * Fall back to browser online/offline events on web.
  */
 export function initConnectivity() {
-  if (initPromise) return initPromise;
+  const s = store();
+  if (s.initPromise) return s.initPromise;
 
-  initPromise = (async () => {
-    if (typeof window === 'undefined') return cachedOnline;
+  s.initPromise = (async () => {
+    if (typeof window === 'undefined') return s.cachedOnline;
 
     if (Capacitor.isNativePlatform()) {
-      try {
-        const status = await Network.getStatus();
-        setOnline(status.connected);
-        await Network.addListener('networkStatusChange', (status) => {
+      if (!s.nativeBound) {
+        try {
+          const status = await Network.getStatus();
           setOnline(status.connected);
-        });
-      } catch (err) {
-        console.warn('Capacitor Network unavailable; using navigator.onLine', err);
-        setOnline(navigator.onLine !== false);
-        window.addEventListener('online', () => setOnline(true));
-        window.addEventListener('offline', () => setOnline(false));
+          await Network.addListener('networkStatusChange', (status) => {
+            setOnline(status.connected);
+          });
+          s.nativeBound = true;
+        } catch (err) {
+          console.warn(
+            'Capacitor Network unavailable; using navigator.onLine',
+            err
+          );
+          setOnline(navigator.onLine !== false);
+          if (!s.windowBound) {
+            window.addEventListener('online', () => setOnline(true));
+            window.addEventListener('offline', () => setOnline(false));
+            s.windowBound = true;
+          }
+        }
       }
-      return cachedOnline;
+      return s.cachedOnline;
     }
 
     setOnline(navigator.onLine !== false);
-    window.addEventListener('online', () => setOnline(true));
-    window.addEventListener('offline', () => setOnline(false));
-    return cachedOnline;
+    if (!s.windowBound) {
+      window.addEventListener('online', () => setOnline(true));
+      window.addEventListener('offline', () => setOnline(false));
+      s.windowBound = true;
+    }
+    return s.cachedOnline;
   })();
 
-  return initPromise;
+  return s.initPromise;
 }

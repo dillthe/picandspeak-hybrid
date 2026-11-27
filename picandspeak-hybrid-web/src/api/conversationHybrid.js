@@ -33,6 +33,13 @@ function realConversationIdFromSave(saved) {
   return saved.conversation_id || saved.conversationId || null;
 }
 
+/** On-device often echoes scene context + new line; keep only the last sentence. */
+function keepLastLineOnly(aiResponse) {
+  const lines = aiResponse?.lines;
+  if (!Array.isArray(lines) || lines.length <= 1) return aiResponse;
+  return { ...aiResponse, lines: [lines[lines.length - 1]] };
+}
+
 /**
  * Generate first, return UI payload immediately, save in background (or queue offline).
  */
@@ -119,10 +126,15 @@ export const addExchangeHybrid = async ({
     hasImage: hadImage,
   });
 
-  const { aiResponse, inferenceSource } = await hybridGenerate({
+  const generated = await hybridGenerate({
     finalPrompt,
     imageFile: file || null,
   });
+  const inferenceSource = generated.inferenceSource;
+  const aiResponse =
+    inferenceSource === 'ON_DEVICE'
+      ? keepLastLineOnly(generated.aiResponse)
+      : generated.aiResponse;
 
   const localExchange = buildLocalExchange({
     userMessage,

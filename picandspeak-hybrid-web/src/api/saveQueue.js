@@ -11,6 +11,39 @@ import {
 import { normalizeAiResponse } from '../services/hybridGenerate';
 
 const QUEUE_KEY = 'picandspeak_save_queue_v1';
+/** Survive Vite HMR / duplicate module instances so flush runs once. */
+const FLUSH_LOCK = '__picandspeak_save_queue_flushing__';
+const ONLINE_ATTACHED = '__picandspeak_save_queue_online_attached__';
+const FLUSH_LISTENERS = '__picandspeak_save_queue_flush_listeners__';
+
+function flushListeners() {
+  if (typeof window === 'undefined') return new Set();
+  if (!window[FLUSH_LISTENERS]) {
+    window[FLUSH_LISTENERS] = new Set();
+  }
+  return window[FLUSH_LISTENERS];
+}
+
+function notifyFlushCompleted(completed) {
+  flushListeners().forEach((listener) => {
+    try {
+      listener(completed);
+    } catch (err) {
+      console.warn('save queue flush listener error', err);
+    }
+  });
+}
+
+/** Subscribe to flush completion (after create + exchanges). Returns unsubscribe. */
+export function subscribeSaveQueueFlushed(listener) {
+  const set = flushListeners();
+  set.add(listener);
+  return () => set.delete(listener);
+}
+
+export function getSaveQueueLength() {
+  return readQueue().length;
+}
 
 function readQueue() {
   try {
@@ -27,11 +60,27 @@ function writeQueue(items) {
   localStorage.setItem(QUEUE_KEY, JSON.stringify(items));
 }
 
+function isFlushing() {
+  return typeof window !== 'undefined' && Boolean(window[FLUSH_LOCK]);
+}
+
+/** True while flushSaveQueue is running (shared across HMR instances). */
+export function isFlushingSaveQueue() {
+  return isFlushing();
+}
+
+function setFlushing(value) {
+  if (typeof window !== 'undefined') {
+    window[FLUSH_LOCK] = Boolean(value);
+  }
+}
+
 /**
  * @typedef {{
  *   id: string,
  *   kind: 'create' | 'exchange',
  *   conversationId?: string | null,
+ *   tempConversationId?: string | null,
  *   payload: {
  *     userMessage?: string | null,
  *     aiResponse: object,
@@ -46,6 +95,17 @@ function writeQueue(items) {
  */
 export function enqueueSave(item) {
   const queue = readQueue();
+  // One create per offline conversation — duplicates would open multiple server threads.
+  if (
+    item.kind === 'create' &&
+    item.tempConversationId &&
+    queue.some(
+      (q) =>
+        q.kind === 'create' && q.tempConversationId === item.tempConversationId
+    )
+  ) {
+    return;
+  }
   queue.push(item);
   writeQueue(queue);
 }
@@ -58,6 +118,10 @@ function normalizePayload(payload) {
   };
 }
 
+function isLocalConversationId(id) {
+  return Boolean(id && String(id).startsWith('local-'));
+}
+
 async function postSave(item) {
   const payload = normalizePayload(item.payload);
   if (item.kind === 'create') {
@@ -65,6 +129,13 @@ async function postSave(item) {
     return response.data;
   }
   const conversationId = peekServerConversationId(item.conversationId);
+  if (isLocalConversationId(conversationId)) {
+    const err = new Error(
+      `Cannot save exchange until create flushes (still ${conversationId})`
+    );
+    err.code = 'LOCAL_CONVERSATION_UNRESOLVED';
+    throw err;
+  }
   const response = await api.post(
     `/conversations/${conversationId}/exchanges`,
     payload
@@ -72,42 +143,133 @@ async function postSave(item) {
   return response.data;
 }
 
-let flushing = false;
+/** Errors that will not succeed on retry — drop item and continue flush. */
+function isNonRetryableSaveError(err) {
+  const status = err?.response?.status;
+  const code = err?.response?.data?.code || err?.code;
+  if (
+    code === 'IMAGE_USAGE_LIMIT' ||
+    code === 'USAGE_LIMIT' ||
+    code === 'NOT_FOUND'
+  ) {
+    return true;
+  }
+  return status === 400 || status === 404 || status === 409 || status === 429;
+}
+
+function remapExchangesToRealId(queue, tempId, realId) {
+  if (!tempId || !realId) return queue;
+  return queue.map((q) =>
+    q.kind === 'exchange' && q.conversationId === tempId
+      ? { ...q, conversationId: realId }
+      : q
+  );
+}
 
 /**
- * Flush queued saves when online. Returns results for create items (real conversation ids).
+ * If an exchange still has a local-* id, either remap, promote its create to the
+ * front, or drop the orphan. Returns { queue, skipPost }.
+ */
+function resolveLocalExchangeHead(queue) {
+  const item = queue[0];
+  if (item?.kind !== 'exchange' || !isLocalConversationId(item.conversationId)) {
+    return { queue, skipPost: false };
+  }
+
+  const mapped = peekServerConversationId(item.conversationId);
+  if (mapped && mapped !== item.conversationId) {
+    item.conversationId = mapped;
+    writeQueue(queue);
+    return { queue, skipPost: false };
+  }
+
+  const tempId = item.conversationId;
+  const createIdx = queue.findIndex(
+    (q) => q.kind === 'create' && q.tempConversationId === tempId
+  );
+
+  if (createIdx > 0) {
+    const next = queue.slice();
+    const [createItem] = next.splice(createIdx, 1);
+    next.unshift(createItem);
+    writeQueue(next);
+    return { queue: next, skipPost: true };
+  }
+
+  console.warn(
+    'Dropping orphan exchange with unresolved local conversation id',
+    item.id,
+    tempId
+  );
+  const next = queue.slice(1);
+  writeQueue(next);
+  return { queue: next, skipPost: true };
+}
+
+function dropCreateAndDependentExchanges(queue, createItem) {
+  const tempId = createItem.tempConversationId;
+  return queue.slice(1).filter(
+    (q) =>
+      !(tempId && q.kind === 'exchange' && q.conversationId === tempId)
+  );
+}
+
+/**
+ * Create already has a server id (e.g. prior flush) — do not POST /conversations again.
+ */
+function skipDuplicateCreateIfResolved(queue, item) {
+  if (item.kind !== 'create' || !item.tempConversationId) {
+    return { queue, skipPost: false };
+  }
+  const existing = peekServerConversationId(item.tempConversationId);
+  if (!existing || existing === item.tempConversationId) {
+    return { queue, skipPost: false };
+  }
+  console.warn(
+    'Skipping duplicate create; temp already mapped to',
+    existing,
+    item.tempConversationId
+  );
+  let next = remapExchangesToRealId(queue, item.tempConversationId, existing);
+  next = next.slice(1);
+  writeQueue(next);
+  return { queue: next, skipPost: true };
+}
+
+/**
+ * Flush queued saves when online. One create per temp id, then exchanges under that UUID.
  * @returns {Promise<Array<{ queueId: string, kind: string, data: object }>>}
  */
 export async function flushSaveQueue() {
-  if (!isOnline() || flushing) return [];
-  flushing = true;
+  if (!isOnline() || isFlushing()) return [];
+  setFlushing(true);
   const completed = [];
   try {
     let queue = readQueue();
     while (queue.length > 0) {
       if (!isOnline()) break;
+
+      const resolvedHead = resolveLocalExchangeHead(queue);
+      queue = resolvedHead.queue;
+      if (resolvedHead.skipPost) continue;
+      if (queue.length === 0) break;
+
+      const dup = skipDuplicateCreateIfResolved(queue, queue[0]);
+      queue = dup.queue;
+      if (dup.skipPost) continue;
+      if (queue.length === 0) break;
+
       const item = queue[0];
-      if (
-        item.kind === 'exchange' &&
-        item.conversationId &&
-        String(item.conversationId).startsWith('local-')
-      ) {
-        const mapped = peekServerConversationId(item.conversationId);
-        if (mapped && mapped !== item.conversationId) {
-          item.conversationId = mapped;
-          writeQueue(queue);
-        }
-      }
       try {
         const data = await postSave(item);
         if (item.kind === 'create') {
           const realId = data?.conversation_id || data?.conversationId;
           if (item.tempConversationId && realId) {
             resolveTempConversation(item.tempConversationId, realId);
-            queue = queue.map((q) =>
-              q.kind === 'exchange' && q.conversationId === item.tempConversationId
-                ? { ...q, conversationId: realId }
-                : q
+            queue = remapExchangesToRealId(
+              queue,
+              item.tempConversationId,
+              realId
             );
           }
         }
@@ -115,12 +277,29 @@ export async function flushSaveQueue() {
         queue = queue.slice(1);
         writeQueue(queue);
       } catch (err) {
+        if (isNonRetryableSaveError(err)) {
+          const code = err?.response?.data?.code || err?.response?.status;
+          console.warn(
+            'Dropping non-retryable save queue item',
+            item.id,
+            code
+          );
+          queue =
+            item.kind === 'create'
+              ? dropCreateAndDependentExchanges(queue, item)
+              : queue.slice(1);
+          writeQueue(queue);
+          continue;
+        }
         console.warn('Save queue item failed; will retry later.', item.id, err);
         break;
       }
     }
   } finally {
-    flushing = false;
+    setFlushing(false);
+  }
+  if (completed.length > 0) {
+    notifyFlushCompleted(completed);
   }
   return completed;
 }
@@ -134,10 +313,12 @@ export async function saveExchangeNowOrQueue({
   payload,
   onQueued,
 }) {
+  const peeked =
+    conversationId != null ? peekServerConversationId(conversationId) : null;
   const item = {
     id: `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     kind,
-    conversationId: conversationId || null,
+    conversationId: peeked || conversationId || null,
     tempConversationId: payload.tempConversationId || null,
     payload: {
       userMessage: payload.userMessage || null,
@@ -153,10 +334,24 @@ export async function saveExchangeNowOrQueue({
     return null;
   }
 
+  // Online but create has not flushed yet — queue follow-up until local-* remaps.
+  if (kind === 'exchange' && isLocalConversationId(item.conversationId)) {
+    enqueueSave(item);
+    onQueued?.(item);
+    void flushSaveQueue();
+    return null;
+  }
+
   try {
     return await postSave(item);
   } catch (err) {
-    // Network blip — queue and continue UI
+    if (isNonRetryableSaveError(err)) {
+      console.warn(
+        'Immediate save rejected (non-retryable); not queued.',
+        err?.response?.data?.code || err?.response?.status
+      );
+      return null;
+    }
     console.warn('Immediate save failed; queued for retry.', err);
     enqueueSave(item);
     onQueued?.(item);
@@ -164,15 +359,16 @@ export async function saveExchangeNowOrQueue({
   }
 }
 
-let onlineListenerAttached = false;
-
 export function attachSaveQueueOnlineListener(onFlushed) {
-  if (onlineListenerAttached || typeof window === 'undefined') return;
-  onlineListenerAttached = true;
+  if (typeof window === 'undefined') return;
+  // window flag so HMR does not stack multiple online listeners
+  if (window[ONLINE_ATTACHED]) return;
+  window[ONLINE_ATTACHED] = true;
 
   const tryFlush = () => {
     void flushSaveQueue()
       .then((completed) => {
+        // notifyFlushCompleted already ran inside flushSaveQueue
         if (completed.length > 0) {
           onFlushed?.(completed);
         }
@@ -188,6 +384,5 @@ export function attachSaveQueueOnlineListener(onFlushed) {
     if (online) tryFlush();
   });
 
-  // Attempt flush on load if queue has items (web warm path)
   tryFlush();
 }

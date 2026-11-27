@@ -3,6 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { deleteAccount, logout } from '../api/authService';
 import { getConversationList, createConversationFromImage, getFullConversation, addExchangeToConversation, deleteConversation } from '../api/conversationService';
 import { subscribeConversationResolved } from '../api/conversationIdBridge';
+import {
+  getSaveQueueLength,
+  isFlushingSaveQueue,
+  subscribeSaveQueueFlushed,
+} from '../api/saveQueue';
 import { prepareImageForInference } from '../utils/imageCompression';
 import { isOnline } from '../utils/connectivity';
 import { kickDeviceModelInit } from '../firebase/ai';
@@ -106,18 +111,33 @@ function ConversationListPage() {
     loadConversations();
   }, []);
 
+  // After offline create gets a server id, keep local history until the whole queue flushes.
+  const deferServerReloadForIdRef = useRef(null);
+  const selectedConversationIdRef = useRef(selectedConversationId);
+  selectedConversationIdRef.current = selectedConversationId;
+
   // When offline creates flush after reconnect, remap temp local-* ids to server ids.
   useEffect(() => {
     return subscribeConversationResolved((tempId, realId) => {
+      // Still flushing follow-up exchanges — don't let id change trigger a partial reload.
+      if (isFlushingSaveQueue() || getSaveQueueLength() > 0) {
+        deferServerReloadForIdRef.current = realId;
+      }
       setSelectedConversationId((current) => (current === tempId ? realId : current));
       setConversation((prev) =>
         prev?.conversation_id === tempId || prev?.conversationId === tempId
           ? { ...prev, conversation_id: realId }
           : prev
       );
-      setConversations((prev) =>
-        prev.map((c) => (c.id === tempId ? { ...c, id: realId } : c))
-      );
+      setConversations((prev) => {
+        const remapped = prev.map((c) => (c.id === tempId ? { ...c, id: realId } : c));
+        const seen = new Set();
+        return remapped.filter((c) => {
+          if (!c?.id || seen.has(c.id)) return false;
+          seen.add(c.id);
+          return true;
+        });
+      });
       void getConversationList()
         .then((list) => {
           const normalized = (list || []).map((item) => ({
@@ -130,7 +150,13 @@ function ConversationListPage() {
             const pendingLocal = prev.filter(
               (c) => String(c.id).startsWith('local-') && c.id !== tempId && !serverIds.has(c.id)
             );
-            return [...pendingLocal, ...normalized];
+            const merged = [...pendingLocal, ...normalized];
+            const seen = new Set();
+            return merged.filter((c) => {
+              if (!c?.id || seen.has(c.id)) return false;
+              seen.add(c.id);
+              return true;
+            });
           });
         })
         .catch(() => {
@@ -195,6 +221,10 @@ function ConversationListPage() {
       !showNewConversation &&
       !String(selectedConversationId).startsWith('local-')
     ) {
+      // Offline sync in progress — wait for flush so we don't replace history with partial server data.
+      if (deferServerReloadForIdRef.current === selectedConversationId) {
+        return;
+      }
       loadConversation();
     }
   }, [selectedConversationId, showNewConversation, loadConversation]);
@@ -276,6 +306,26 @@ function ConversationListPage() {
     }
   };
 
+  // Reload full history only after create + all queued exchanges are saved.
+  useEffect(() => {
+    return subscribeSaveQueueFlushed(() => {
+      const deferredId = deferServerReloadForIdRef.current;
+      deferServerReloadForIdRef.current = null;
+      void loadConversations();
+      const id = deferredId || selectedConversationIdRef.current;
+      if (id && !String(id).startsWith('local-')) {
+        void getFullConversation(id)
+          .then((data) => {
+            if (selectedConversationIdRef.current === id) {
+              setConversation(data);
+            }
+          })
+          .catch(() => {
+            // keep optimistic local history
+          });
+      }
+    });
+  }, []);
 
   const handleNewConversationClick = useCallback(() => {
     setShowNewConversation(true);

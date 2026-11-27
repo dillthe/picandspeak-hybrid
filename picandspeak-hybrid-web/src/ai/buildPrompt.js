@@ -45,10 +45,7 @@ export function extractLastContext(history, maxChars = 280) {
       const parsed = JSON.parse(jsonStr);
       if (Array.isArray(parsed.lines) && parsed.lines.length > 0) {
         const en = parsed.lines
-          .map((line) => {
-            if (typeof line === 'string') return line.trim();
-            return typeof line?.en === 'string' ? line.en.trim() : '';
-          })
+          .map((line) => (typeof line?.en === 'string' ? line.en.trim() : ''))
           .filter(Boolean)
           .join(' ');
         if (en) {
@@ -70,8 +67,9 @@ export function extractLastContext(history, maxChars = 280) {
 
 /**
  * Ultra-light prompt for Firebase AI (cloud first photo / on-device exchange).
- * Photo only → base + describe task. Photo + text → weave ask into the picture.
- * Empty text continue → scene context + one new sentence.
+ * Any turn with a photo → same first-start prompt (ROLE_LINE + LEVEL_LINE + …).
+ * Photo only → base prompt; image is the scene. Photo + text → weave ask into the picture.
+ * Text-only continue → scene context + one brand-new sentence (not an extension).
  */
 export function buildClientPrompt({
   level,
@@ -90,20 +88,28 @@ export function buildClientPrompt({
     jsonRule(explanationLang),
   ];
 
-  if (!hasImage && lastContext) {
+  // Image present (first message or exchange): identical start prompt; ignore lastContext.
+  if (hasImage) {
+    if (question) {
+      parts.push(
+        `Using the picture, answer this user request in that one English sentence: "${question}"`
+      );
+    }
+    return parts.join(' ');
+  }
+
+  if (lastContext) {
     parts.push(`Scene context: "${lastContext}"`);
   }
 
   if (question) {
     parts.push(
-      hasImage
-        ? `Using the picture, answer this user request in that one English sentence: "${question}"`
-        : `Answer this user request in that one English sentence: "${question}"`
+      `Answer this user request in that one English sentence: "${question}"`
     );
-  } else if (hasImage) {
-    parts.push('Describe the main thing in the picture.');
   } else if (lastContext) {
-    parts.push('Continue from the scene context with one new sentence.');
+    parts.push(
+      'Same scene. Write one brand-new sentence. Do not repeat or extend the previous sentence.'
+    );
   }
 
   return parts.join(' ');
