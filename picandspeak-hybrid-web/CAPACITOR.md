@@ -86,5 +86,4 @@ Do not commit keystores (`.jks` / `.keystore`) or `key.properties`.
 ## Tips
 
 - After any web UI change: run `npm run cap:sync` again (or build + `npx cap sync`).
-- Regenerating launcher icons: `python scripts/generate-icons.py` (writes `public/` and Android `mipmap-*`).
 - Copied web assets under `android/app/src/main/assets/public` are gitignored; they are produced by sync.

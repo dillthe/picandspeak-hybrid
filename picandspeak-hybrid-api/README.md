@@ -1,7 +1,21 @@
 # Picandspeak Hybrid API
 
 Spring Boot backend for Picandspeak Hybrid.  
-It handles auth, conversation persistence, feedback, and usage limits. AI text is generated on the client (Firebase AI); this API stores the results.
+Handles auth, conversation persistence, feedback, and usage limits.  
+AI text is generated on the **client** (Firebase AI); this API stores the results.
+
+Product demo / what to show judges → [root README](../README.md).
+
+## Role in the demo
+
+| Judges see | This API does |
+|------------|----------------|
+| Login / signup | JWT + refresh cookie |
+| Chat history after generation | Persist exchanges the client already produced |
+| Offline → online again | Accept queued saves when the app reconnects |
+| Daily caps (if enabled) | Enforce exchange / image limits |
+
+Images are not stored as blobs here in the hybrid flow.
 
 ## Tech stack
 

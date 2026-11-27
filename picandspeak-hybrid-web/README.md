@@ -1,7 +1,27 @@
 # Picandspeak Hybrid Web
 
-Vite + React web/PWA client, packaged for Android with Capacitor.  
-AI replies are generated on the client (Firebase AI) first; conversation persistence goes to the backend API asynchronously (or via an offline queue)—a hybrid flow.
+Client for Picandspeak: React + Vite (PWA) and Capacitor Android.  
+Helps **parents who speak English as a second language** teach kids clearer English from everyday photos.  
+AI runs on the device/browser via Firebase AI; the API only stores conversations afterward.
+
+Product overview → [repo root README](../README.md).
+
+---
+
+## What this app shows
+
+| Moment | What you’ll see |
+|--------|------------------|
+| Photo + prompt | Accurate, kid-level English the parent can model aloud |
+| Explanation | Optional KO/ES line so the parent understands the sentence |
+| Voice button | TTS for pronunciation (Web Speech / Capacitor TTS) |
+| Online | Cloud Gemini generation, then background save to API |
+| Offline / airplane | On-device generation; saves queue in localStorage until online |
+| Age / Style | Shorter vs richer sentences for ages ~2–5 |
+
+Images stay on-device for generation and session preview — they are not uploaded as blobs to the backend.
+
+---
 
 ## Tech stack
 
@@ -12,27 +32,29 @@ AI replies are generated on the client (Firebase AI) first; conversation persist
 - **Capacitor 8** — Camera, Text-to-Speech, Android shell
 - **vite-plugin-pwa** — PWA manifest and service worker
 
+---
+
 ## Getting started
 
-### 1. Install dependencies
+### 1. Install
 
 ```bash
 npm install
 ```
 
-### 2. Environment variables
+### 2. Environment
 
-Create a `.env` in the project root with Firebase and API values (`.env` is gitignored).
+Create `.env` in this folder (gitignored):
 
 | Variable | Description |
 |----------|-------------|
-| `VITE_API_URL` | API base URL used by the native app. Defaults to `https://picandspeak-hybrid.onrender.com/api` if unset |
-| `VITE_FIREBASE_API_KEY` (and related) | Firebase web app config (see `src/firebase/app.js`) |
-| `VITE_RECAPTCHA_SITE_KEY` | reCAPTCHA site key for App Check (optional) |
-| `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` | App Check debug token for local development (optional) |
-| `VITE_FIREBASE_AI_MODEL` | AI model id (default `gemini-3.1-flash-lite`) |
+| `VITE_API_URL` | API base URL for the native app. Defaults to `https://picandspeak-hybrid.onrender.com/api` if unset |
+| `VITE_FIREBASE_API_KEY` (and related) | Firebase web config (`src/firebase/app.js`) |
+| `VITE_RECAPTCHA_SITE_KEY` | App Check reCAPTCHA (optional) |
+| `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` | App Check debug token for local (optional) |
+| `VITE_FIREBASE_AI_MODEL` | Model id (default `gemini-3.1-flash-lite`) |
 
-In the browser/PWA, `API_BASE_URL` is `/api`. The Vite dev server proxies that to `http://localhost:8081`.
+In the browser, `API_BASE_URL` is `/api`. Vite proxies that to `http://localhost:8081`.
 
 ### 3. Dev server
 
@@ -40,7 +62,7 @@ In the browser/PWA, `API_BASE_URL` is `/api`. The Vite dev server proxies that t
 npm run dev
 ```
 
-Runs at `http://localhost:3000`. If your local API is not on `8081`, change `server.proxy` / `preview.proxy` in `vite.config.js`.
+→ `http://localhost:3000`. Point the proxy at another API port in `vite.config.js` if needed.
 
 ### 4. Build
 
@@ -48,93 +70,79 @@ Runs at `http://localhost:3000`. If your local API is not on `8081`, change `ser
 npm run build
 ```
 
-Output goes to `dist/`.
+Output: `dist/`.
 
-### 5. Capacitor (Android)
+### 5. Android (Capacitor)
 
 ```bash
 npm run cap:sync      # build + cap sync
 npm run cap:android   # Android Studio
 ```
 
-`capacitor.config.json`: `appId` `com.github.picandspeak.hybrid`, `webDir` `dist`.
+`appId`: `com.github.picandspeak.hybrid`, `webDir`: `dist`. More detail: [CAPACITOR.md](./CAPACITOR.md).
+
+---
+
+## Hybrid flow
+
+1. User starts or continues with an image and/or prompt.
+2. `hybridGenerate` calls Firebase AI and updates the UI immediately.
+3. `saveQueue` persists via `POST /conversations` or `POST /conversations/{id}/exchanges`.
+4. Offline items sit in localStorage and flush when connectivity returns.
+
+---
 
 ## Project structure
 
 ```
 picandspeak-hybrid-web/
 ├── src/
-│   ├── api/                 # Axios, auth, conversations, feedback, save queue, hybrid save
+│   ├── api/                 # Axios, auth, conversations, feedback, save queue
 │   ├── ai/                  # Client prompt building
-│   ├── components/          # Composer, dropdowns, image sheet, icons, etc.
-│   ├── constants/           # Levels and input limits
-│   ├── firebase/            # Firebase app + AI setup
-│   ├── hooks/               # Image attachment, etc.
+│   ├── components/
+│   ├── constants/
+│   ├── firebase/            # Firebase app + AI
+│   ├── hooks/
 │   ├── pages/               # Login, SignUp, Conversation List/Detail
-│   ├── services/            # hybridGenerate (online/offline generation)
-│   ├── styles/              # Chat UI theme
-│   ├── utils/               # TTS, camera, image compression, formatting, etc.
+│   ├── services/            # hybridGenerate (online/offline)
+│   ├── styles/
+│   ├── utils/               # TTS, camera, compression, formatting
 │   ├── App.jsx
-│   ├── main.jsx
-│   └── index.css
-├── public/                  # Favicon and PWA icons
-├── assets/                  # App icon source (input for generate-icons.py)
-├── scripts/generate-icons.py
+│   └── main.jsx
+├── public/
 ├── android/                 # Capacitor Android project
 ├── capacitor.config.json
-├── vite.config.js
-├── vercel.json              # Production /api rewrite and security headers
+├── vercel.json
 └── package.json
 ```
 
-## Hybrid flow (summary)
+---
 
-1. The user starts or continues a conversation with an image and/or prompt.
-2. `hybridGenerate` produces a reply with Firebase AI and updates the UI immediately.
-3. Persistence goes through `saveQueue` via `POST /conversations` or `POST /conversations/{id}/exchanges`.
-4. Offline items are stored in localStorage and flushed when back online.
+## API paths used by the client
 
-Image binaries are not uploaded to the server; they are used for session preview only.
-
-## API (paths the frontend calls)
-
-Base URL: `/api` in the browser; `VITE_API_URL` (or the Render default) on native.
+Base: `/api` in the browser; `VITE_API_URL` (or Render default) on native.
 
 ### Auth
-- `POST /sign/register` — sign up
-- `POST /sign/login` — sign in (`accessToken` or `X-AUTH-TOKEN` + HttpOnly refresh cookie)
-- `POST /sign/refresh` — restore session
-- `POST /sign/logout` — sign out
-- `DELETE /sign/account` — delete account
+- `POST /sign/register` · `POST /sign/login` · `POST /sign/refresh` · `POST /sign/logout` · `DELETE /sign/account`
 
 ### Conversations
-- `GET /conversations` — list
-- `GET /conversations/{id}/full` — full conversation
-- `POST /conversations` — save new conversation (create queue)
-- `POST /conversations/{id}/exchanges` — save exchange
-- `DELETE /conversations/{id}` — delete conversation
+- `GET /conversations` · `GET /conversations/{id}/full`
+- `POST /conversations` · `POST /conversations/{id}/exchanges` · `DELETE /conversations/{id}`
 
 ### Other
-- `POST /feedback` — feedback
+- `POST /feedback`
+
+---
 
 ## Features
 
-- Sign in / sign up / sign out / account deletion
-- Access token + refresh-cookie session
-- Start and continue conversations with gallery or camera images
-- Level, explanation language, and TTS voice selection
-- Per-sentence TTS (Capacitor / Web Speech)
-- Offline save queue
-- PWA install and app icons
+- Auth session (access token + refresh cookie)
+- Gallery / camera conversations with age & style controls
+- Explanation language + TTS voice selection
+- Offline save queue + PWA install
 - Feedback modal
 
-## App icons
-
-Source: `assets/app-icon-original.png`  
-Generate: `python scripts/generate-icons.py`  
-Writes into `public/` (web/PWA) and Android `mipmap-*`.
-
-## Deployment notes
+## Deployment
 
 - Web: Vercel (`vercel.json` rewrites `/api` to the Render backend)
-- Android: `npm run cap:sync`, then build from Android Studio
+- Android: `npm run cap:sync`, then build in Android Studio
